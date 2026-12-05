@@ -19,7 +19,7 @@ body[data-theme="daemmerung"] { --f-top: #0e1030; --f-mid: #6f4f80; --f-low: #d9
 body {
   margin: 0; width: 280px; padding: 0 18px 14px;
   background: var(--bg); color: var(--ink);
-  font: 14px/1.45 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  font: 14px/1.45 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", "Liberation Sans", sans-serif;
 }
 [hidden] { display: none !important; }
 p { margin: 0; }

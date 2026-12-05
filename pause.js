@@ -64,8 +64,23 @@ function setCue(text) {
   if (text === cueNow) return;
   cueNow = text;
   cue.classList.add('swap');
-  setTimeout(() => { cue.textContent = text; cue.classList.remove('swap'); }, 320);
+  setTimeout(() => { cue.textContent = text; fitCue(); cue.classList.remove('swap'); }, 320);
 }
+
+// The display typeface differs between systems (Didot on macOS, other serifs on Windows and
+// Linux), so the word is measured and shrunk when it would not fit at its widest spacing.
+function fitCue() {
+  cue.style.fontSize = '';
+  const stage = cue.closest('.stage'), box = getComputedStyle(stage), own = getComputedStyle(cue);
+  const room = stage.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+  const size = parseFloat(own.fontSize), spacing = parseFloat(own.letterSpacing) || 0;
+  const range = document.createRange();
+  range.selectNodeContents(cue);
+  const widest = range.getBoundingClientRect().width + Math.max(0, 0.066 * size - spacing) * cue.textContent.length;
+  if (room > 0 && widest > room) cue.style.fontSize = `${Math.floor(size * room / widest)}px`;
+}
+window.addEventListener('resize', fitCue);
+document.fonts.ready.then(fitCue);
 
 function buildTicks() {
   const n = Math.round(total / CYCLE);

@@ -25,6 +25,8 @@ You can edit the list in the settings. An entry without a path covers the domain
 
 ## Install
 
+Works in Chrome and other Chromium browsers (Edge, Brave, Vivaldi) on Windows, macOS and Linux. Developed and tested on macOS; on Windows and Linux the typefaces fall back to what the system has, and the layout adapts to them.
+
 There is no store listing. Load it as an unpacked extension:
 
 1. Download this repository (Code → Download ZIP) and unpack it somewhere permanent. Chrome loads the extension from that folder, so do not move or delete it afterwards.

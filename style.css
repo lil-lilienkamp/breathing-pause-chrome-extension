@@ -3,6 +3,8 @@
 
 :root {
   color-scheme: dark;
+  /* Windows and Linux always show scroll bars: keep them thin and in the palette. */
+  scrollbar-width: thin; scrollbar-color: rgba(255, 244, 232, .34) transparent;
   --night: #0e0f2b;
   --deep: #14143a;
   --ink: #fff4e8;
@@ -15,8 +17,9 @@
   --glass: 14 15 43;                  /* base of the search field and settings panel */
   --f-top: #0e1030; --f-mid: #6f4f80; --f-low: #d98a78; --f-hor: #ffc993;   /* fallback without WebGL */
   --f-w1: #1c1a40; --f-w2: #0d0e27;
-  --display: Didot, "Bodoni 72", "Bodoni MT", "Iowan Old Style", Georgia, serif;
-  --text: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  /* macOS first, then Windows, then common Linux serifs. */
+  --display: Didot, "Bodoni 72", "Bodoni MT", "Sitka Display", "Sitka Heading", Constantia, "Noto Serif Display", "Libertinus Serif", "Linux Libertine", "Iowan Old Style", "Noto Serif", "Liberation Serif", Georgia, serif;
+  --text: "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", "Liberation Sans", sans-serif;
   --edge: clamp(24px, 7.4vw, 112px);
 }
 
@@ -229,7 +232,8 @@ body.options { overflow: auto; }
 .panel textarea, .panel select { transition: box-shadow .15s; }
 .panel textarea:hover, .panel select:hover { box-shadow: inset 0 0 0 1px rgba(255, 244, 232, .5); }
 .panel textarea:focus, .panel select:focus { outline: 2px solid var(--apricot); outline-offset: 1px; }
-.panel select option { color: #111; }
+/* The open list is drawn by the system: give it both colours so it stays readable everywhere. */
+.panel select option { color: #111; background: #fff; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 .save { display: flex; align-items: center; gap: 18px; margin-top: 34px; }
