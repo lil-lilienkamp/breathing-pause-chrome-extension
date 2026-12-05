@@ -11,7 +11,7 @@ The same clip in full quality: [docs/atempause.mp4](docs/atempause.mp4)
 ## What it does
 
 - **Breathing exercise before the page loads.** Two minutes by default: 7 s in, 3 s hold, 10 s out, in front of a lake at dawn that brightens as you inhale. The water moves, a skein of birds passes in the distance, and a small lake monster swims across once while you breathe. The timer only runs while the tab is visible and focused. Reloading starts over.
-- **Then a question.** "Do you really want to open YouTube?" *Not now* takes you back to where you came from. *Open* unlocks that site in that tab for 20 minutes. Every other tab needs its own pause.
+- **Then a question.** "Do you really want to open YouTube?" *Not now* takes you back to where you came from. *Open* unlocks that site in that tab for 20 minutes; after that the pause returns. Every other tab needs its own pause.
 - **A shortcut for real searches.** On YouTube, *Skip the wait, search only* opens the site at once but limits it to the search box, the results and the video you pick. Feeds, Shorts, channels and jumping from one video to the next lead back to the pause.
 - **Everyday browsing stays untouched.** Only navigating to a listed site triggers the pause. Embedded videos, links and searches on other pages are not affected. Single Reddit threads (for example from a web search), Google sign-in, "Sign in with …" flows and share buttons always pass.
 
@@ -67,7 +67,7 @@ German and English were written by hand. The other fifteen are machine translati
 ## Limits
 
 - You can switch the extension off at `chrome://extensions`, and other browsers do not know about it. It adds friction; it is not a lock.
-- When a pass expires, a playing video keeps playing. The next page load or the next video triggers the pause.
+- When a pass expires, the pause comes back in that tab, also in the middle of a video. The 20 minutes are wall-clock time from the moment you open the site; pausing a video does not stop them.
 - Search-only mode depends on YouTube's page structure. When YouTube changes it, `nur-suche.css` may need an update.
 - Not verified: behaviour in incognito windows, tabs restored after a browser restart, and YouTube autoplay in search-only mode while signed in.
 

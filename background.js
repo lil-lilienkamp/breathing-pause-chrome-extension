@@ -152,8 +152,19 @@ async function revoke(tabId) {
   chrome.alarms.clear('pass-' + tabId);
 }
 
-chrome.alarms.onAlarm.addListener(a => {
-  if (a.name.startsWith('pass-')) revoke(Number(a.name.slice(5)));
+chrome.alarms.onAlarm.addListener(async a => {
+  if (!a.name.startsWith('pass-')) return;
+  const tabId = Number(a.name.slice(5));
+  const p = (await sess('passes'))[tabId];
+  await revoke(tabId);
+  // The pass has run out. If the tab is still on that site, the pause comes back now,
+  // not only at the next page load (a long video or an endless feed never loads a new page).
+  if (!p) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !tab.url) return;
+  const s = await getSettings();
+  if (siteFor(tab.url, watched(s)) !== p.site || isFree(tab.url)) return;
+  chrome.tabs.update(tabId, { url: PAUSE_URL + '?g=1#' + tab.url }).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener(async tabId => {
   await revoke(tabId);
