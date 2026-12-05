@@ -4,11 +4,13 @@ A Chrome extension that puts a breathing exercise in front of the sites you get 
 
 "Atempause" is German for a breather.
 
-![The breathing page in front of YouTube](docs/breathe.png)
+![Atempause in motion: breathing, the question, the colour moods](docs/atempause.webp)
+
+The same clip in full quality: [docs/atempause.mp4](docs/atempause.mp4)
 
 ## What it does
 
-- **Breathing exercise before the page loads.** Two minutes by default: 7 s in, 3 s hold, 10 s out, in front of a lake at dawn that brightens as you inhale. The timer only runs while the tab is visible and focused. Reloading starts over.
+- **Breathing exercise before the page loads.** Two minutes by default: 7 s in, 3 s hold, 10 s out, in front of a lake at dawn that brightens as you inhale. The water moves, a skein of birds passes in the distance, and a small lake monster swims across once while you breathe. The timer only runs while the tab is visible and focused. Reloading starts over.
 - **Then a question.** "Do you really want to open YouTube?" *Not now* takes you back to where you came from. *Open* unlocks that site in that tab for 20 minutes. Every other tab needs its own pause.
 - **A shortcut for real searches.** On YouTube, *Skip the wait, search only* opens the site at once but limits it to the search box, the results and the video you pick. Feeds, Shorts, channels and jumping from one video to the next lead back to the pause.
 - **Everyday browsing stays untouched.** Only navigating to a listed site triggers the pause. Embedded videos, links and searches on other pages are not affected. Single Reddit threads (for example from a web search), Google sign-in, "Sign in with …" flows and share buttons always pass.
@@ -49,7 +51,7 @@ Click the extension's icon, then **Settings**.
 
 German, English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, Indonesian, Japanese, Marathi, Telugu, Turkish and Tamil. The interface follows the browser language unless you pick one in the settings.
 
-German and English were written by hand. The other fifteen are machine translations that no native speaker has reviewed. Corrections are welcome: all strings live in [`i18n.js`](i18n.js).
+German and English were written by hand. The other fifteen are machine translations that went through one automated editing pass (tone, politeness level, platform terms, text direction). No native speaker has reviewed them, and Bengali, Marathi, Telugu and Tamil are the least certain. Corrections are welcome: all strings live in [`i18n.js`](i18n.js).
 
 ## Privacy and security
 
@@ -78,7 +80,7 @@ A delay with an easy way out is the part that has evidence behind it. In a [fiel
 | `manifest.json` | Permissions and content security policy |
 | `background.js` | Redirect rules (declarativeNetRequest), per-tab passes, exceptions (`FREE`), counter, defaults |
 | `pause.html`, `pause.js` | The breathing page |
-| `scene.js` | The landscape, a WebGL fragment shader with five palettes in light and dark |
+| `scene.js` | The landscape, a WebGL fragment shader with five palettes in light and dark, including water, birds and the lake monster |
 | `options.html`, `options.js` | Settings |
 | `popup.html`, `popup.js`, `popup.css` | The small window behind the toolbar icon |
 | `i18n.js`, `_locales/` | Interface strings; `_locales` only holds name and description for the browser |

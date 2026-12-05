@@ -2,13 +2,14 @@
 // at the shore, mist in the valleys. Everything is generated in the fragment shader,
 // there are no images and no library.
 //
-// createScene(canvas, theme, mode) returns { draw({ t, b, dim, rest }), setTheme(name, mode) }
+// createScene(canvas, theme, mode) returns { draw({ t, b, dim, rest, swim }), setTheme(name, mode) }
 // or null if WebGL is missing. The colours come from a named mood (THEMES),
 // each available in two versions: 'hell' (more daylight) and 'dunkel' (deep dusk, first stars).
 //   t    seconds, for mist drift and waves
 //   b    breath 0..1 (0 breathed out, 1 breathed in)
 //   dim  0..1, dimmed and desaturated (paused)
 //   rest 0..1, settled down (question, settings)
+//   swim 0..1, how far the little lake monster has crossed the lake; negative hides it
 
 // Colour moods. Each row is a colour (RGB 0..1), the order matches the
 // names in THEME_KEYS. k: amount of mist, amount of cloud, snow on distant peaks, light strength.
@@ -99,7 +100,7 @@ function palette(name, mode) {
 const SCENE_FRAG = `
 precision highp float;
 uniform vec2 uRes;
-uniform float uT, uB, uDim, uRest, uGrain;
+uniform float uT, uB, uDim, uRest, uGrain, uSwim;
 uniform vec3 uC[20];                    // colours of the mood, order as in THEME_KEYS
 uniform vec4 uK;                        // mist, clouds, snow, light
 uniform float uStars;                   // first stars (dark version only)
@@ -130,6 +131,54 @@ float white(vec2 p) {
   return fract((q.x + q.y) * q.z);
 }
 float tri(float x) { return 1.0 - abs(fract(x) - 0.5) * 2.0; }
+float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+float sdEl(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+float sdSeg(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - mix(ra, rb, h);
+}
+// Lake monster, side view facing right, waterline at y = 0. mv: lift of back, second hump, tail and head;
+// tilt: head angle. h returns the point in head space.
+float monster(vec2 k, vec4 mv, float tilt, out vec2 h) {
+  float d = sdEl(k - vec2(-0.30, -0.15 + mv.x), vec2(0.64, 0.40));
+  d = min(d, sdEl(k - vec2(-1.22, -0.13 + mv.y), vec2(0.36, 0.25)));
+  d = min(d, sdSeg(k, vec2(-1.74, -0.18), vec2(-1.93 - 0.6 * mv.z, 0.13 + mv.z), 0.105, 0.050));
+  vec2 hd = vec2(1.00 + 0.5 * mv.w, 1.00 + mv.w);
+  vec2 na = vec2(0.46, -0.30), nb = vec2(0.40 - mv.w, 0.52), nc = hd + vec2(-0.10, -0.18);
+  vec2 a = na;
+  for (int i = 1; i <= 5; i++) {                            // neck: a bent, tapering tube
+    float t = float(i) / 5.0;
+    vec2 b = mix(mix(na, nb, t), mix(nb, nc, t), t);
+    d = smin(d, sdSeg(k, a, b, 0.235 - 0.085 * (t - 0.2), 0.235 - 0.085 * t), 0.10);
+    a = b;
+  }
+  float cs = cos(tilt), sn = sin(tilt);
+  h = mat2(cs, -sn, sn, cs) * (k - hd);
+  float head = smin(length(h) - 0.33, sdEl(h - vec2(0.27, -0.07), vec2(0.25, 0.19)), 0.14);
+  head = smin(head, sdSeg(h, vec2(-0.15, 0.20), vec2(-0.32, 0.37), 0.100, 0.055), 0.10);   // ear fin
+  return smin(d, head, 0.08);
+}
+// Water. Wave fields live on the lake plane (x across, y depth away from the viewer) and are
+// returned as slopes. One travelling train, running against d:
+vec2 wtrain(vec2 W, vec2 d, float k, float c, float ph) { return d * cos(k * (dot(d, W) + c * uT) + ph); }
+// Wake of the swimmer, r relative to its chest, course along +x: two feathered arms that stay
+// with it (Kelvin wedge) and rings from its bobbing, squeezed ahead and stretched behind.
+// px is the depth one pixel covers, finer waves than that fade out.
+vec2 wake(vec2 r, float px) {
+  float a = -r.x, c = abs(r.y), sg = r.y < 0.0 ? -1.0 : 1.0;
+  float u = c / (0.60 * max(a, 0.0) + 0.12);
+  float arm = smoothstep(0.55, 0.95, u) * smoothstep(1.25, 1.0, u) * smoothstep(0.0, 0.9, a);
+  arm *= exp(-a * 0.20) / sqrt(1.0 + 0.6 * max(a, 0.0)) * (1.0 - smoothstep(0.03, 0.09, px));
+  float ph = 18.0 * (0.77 * r.x + 0.64 * c);
+  vec2 s = vec2(0.77, 0.64 * sg) * cos(ph + 0.7 * cos(ph)) * arm * 1.5;
+  vec2 o = r + vec2(0.45, 0.0);
+  float ct = (0.5 * o.x + sqrt(0.25 * o.x * o.x + 0.75 * dot(o, o))) / 0.75;
+  float ring = exp(-ct * 0.50) * smoothstep(0.20, 0.60, ct) / sqrt(0.5 + ct) * (1.0 - smoothstep(0.03, 0.10, px));
+  ph = 17.0 * ct - 3.3 * uT;
+  s += normalize(o + vec2(0.5 * ct, 1e-4)) * cos(ph + 0.7 * cos(ph)) * ring * 0.7;
+  return s;
+}
 float fbm1(float x) {
   float a = 0.5, s = 0.0;
   for (int i = 0; i < 6; i++) { s += a * n1(x); x = x * 2.07 + 17.13; a *= 0.48; }
@@ -148,17 +197,46 @@ void main() {
   // The whole image space rises barely noticeably as you breathe in.
   p = (p - SUN) * (1.0 - 0.014 * b) + SUN;
 
-  // Water: reflection with fine waves that get denser in the distance.
+  // Water: a plane seen in perspective. Waves tilt it, and a tilt toward the viewer lifts the
+  // mirrored ray, so mirror images are stretched and torn vertically and hardly move sideways.
   float dy = Y0 - p.y;
   float water = step(0.0, dy);
   vec2 q = p;
+  vec2 wvS = vec2(0.0), wvWake = vec2(0.0);    // slope of the surface: across, toward the far shore
+  float wvRip = 0.0, wvGust = 0.0, wvFar = 0.0;
   if (dy > 0.0) {
-    float v = log(1.0 + dy * 26.0);
-    float r = fbm2(vec2(p.x * 1.3 + uT * 0.020, v * 30.0 - uT * 0.10)) - 0.5;
-    float r2 = n2(vec2(p.x * 7.0 - uT * 0.04, v * 95.0 + uT * 0.14)) - 0.5;
-    float k = dy / (dy + 0.04);
-    q.x = p.x + r * 0.012 * k;
-    q.y = Y0 + dy * (1.0 + (r * 0.15 + r2 * 0.045) * k);
+    float wz = 1.0 / (dy + 0.04);
+    vec2 W = vec2(p.x * wz, wz);
+    float px = wz * wz / uRes.y;               // depth covered by one pixel
+    float fold = 65.0 / (wz * wz);             // keeps far waves from folding the mirror image over and over
+    float lg = log(1.0 + dy * 26.0);
+    // Wind fields: rougher patches that wander slowly toward the viewer.
+    wvGust = smoothstep(0.55, 0.80, n2(vec2(p.x * 1.5 + lg * 0.3 + uT * 0.016, lg * 3.0 - uT * 0.026))) * smoothstep(0.02, 0.10, dy) * (1.0 - 0.5 * smoothstep(0.30, 0.50, dy));
+    // A slow swell and a shorter set, two trains each. A drifting noise bends the crests.
+    float bend = n2(W * 0.35 + vec2(0.0, uT * 0.05)) * 6.283;
+    vec2 sa = wtrain(W, vec2(-0.12, 0.993), 2.4, 0.56, bend * 1.3) + wtrain(W, vec2(0.07, 0.998), 3.1, 0.50, 1.7 - bend);
+    vec2 sb = (wtrain(W, vec2(-0.17, 0.985), 7.9, 0.31, bend * 2.0 + 0.6) + wtrain(W, vec2(0.06, 0.998), 10.3, 0.27, 4.0 - bend * 1.6)) * 0.8;
+    // Ripples, two sizes, each fading before it gets finer than the pixels.
+    wvFar = smoothstep(0.028, 0.066, px);
+    float r1 = (n2(vec2(W.x * 3.0 + W.y * 0.3, W.y * 9.0 + uT * 1.9)) - 0.5) * (1.0 - wvFar);
+    float r2 = (n2(vec2(W.x * 9.0 - W.y * 0.8, W.y * 30.0 + uT * 3.5)) - 0.5) * (1.0 - smoothstep(0.008, 0.020, px));
+    float rough = 0.6 + 3.0 * wvGust;
+    wvRip = r1 + 0.6 * r2;
+    wvS = sa * 0.35 * (1.0 - smoothstep(0.20, 0.70, px)) + sb * (1.0 - smoothstep(0.06, 0.20, px));
+    wvS.y += wvRip * rough;
+    vec2 s = sa * min(1.0, fold / 2.7) + sb * min(1.0, fold / 9.0);
+    s.y += (r1 * min(1.0, fold / 14.0) + 0.6 * r2 * min(1.0, fold / 48.0)) * rough;
+    if (uSwim >= 0.0) {
+      float mx = mix(-0.14, 0.14, uSwim) + (uSwim - 0.5) * uRes.x / uRes.y;   // same course as the monster below
+      // Seen a little steeper than the lake, so that the rings stay readable. It fades as the swimmer leaves.
+      wvWake = wake((W - vec2((mx + 0.035) * 9.434, 9.434)) * vec2(1.0, 0.667), px * 0.667) * smoothstep(1.0, 0.94, uSwim);
+      s += wvWake * 1.6;
+    }
+    float still = dy / (dy + 0.03) * (1.0 - 0.30 * uRest);
+    wvS *= still;
+    wvWake *= still;
+    q.x = p.x + 0.012 * dy * s.x * still;
+    q.y = Y0 + max(dy + (0.006 * s.y + 0.012 * wvGust) * still, 0.0);
   }
   float y = q.y - Y0;                    // height above the shore
 
@@ -191,6 +269,36 @@ void main() {
   float cl = fbm2(vec2(q.x * 1.25 + uT * 0.006, y * 10.0 + 3.0));
   cl = smoothstep(0.50, 0.78, cl) * smoothstep(0.10, 0.22, y) * smoothstep(0.50, 0.30, y);
   col = mix(col, mix(uC[6], uC[7], smoothstep(0.16, 0.40, y)), cl * (0.26 + 0.20 * b) * uK.y);
+
+  // A skein of birds far away: once in a while it comes in from the right, passes the bright
+  // valley and sinks behind the ranges on the left. No mirror image, it would only look like dust.
+  if (water < 0.5) {
+    float hw = 0.5 * uRes.x / uRes.y;
+    float ft = mod(uT, 170.0) - 4.0;
+    float away = clamp(ft / 70.0, 0.0, 1.0);                // they fly away from us
+    float fs = mix(0.0050, 0.0036, away);                   // half a wingspan
+    vec2 f = (q - vec2(hw + 0.03 - ft * 0.019, Y0 + mix(0.222, 0.172, away) + 0.004 * sin(uT * 0.13))) / fs;
+    if (abs(f.x - 6.5) < 9.0 && abs(f.y - 1.6) < 7.2) {
+      float px = 1.2 / (uRes.y * fs);
+      float ink = 0.0;
+      for (int i = 0; i < 9; i++) {
+        float fi = float(i);
+        // The leader in front, five on one arm, three on the other.
+        float side = i < 7 ? mod(fi, 2.0) * 2.0 - 1.0 : 1.0;
+        float rank = i < 7 ? floor((fi + 1.0) / 2.0) : fi - 3.0;
+        vec2 c = vec2(rank * 2.5, side * rank * (1.00 - 0.08 * side) + 0.03 * rank * rank);
+        c += (vec2(hash1(fi + 3.0), hash1(fi + 8.0)) - 0.5) * vec2(1.1, 0.6) * min(rank, 1.0);
+        c += 0.22 * vec2(sin(uT * 0.31 + fi * 2.4), sin(uT * 0.43 + fi * 1.7));   // loose, never a fixed pattern
+        vec2 d = (f - c) / (0.86 + 0.28 * hash1(fi + 21.0));
+        float ax = abs(d.x);
+        float beat = sin(uT * (5.4 + 0.9 * hash1(fi + 5.0)) + fi * 1.9);
+        float wy = (0.17 + 0.42 * beat) * ax - 0.22 * ax * ax;   // wings: up to a shallow V, down past level
+        float th = mix(0.20, 0.06, ax);                      // body in the middle, thin tips
+        ink = max(ink, smoothstep(th + px, th - px, abs(d.y - wy)) * smoothstep(1.0, 0.8, ax));
+      }
+      col = mix(col, col * 0.30 + uC[9] * 0.14, ink * mix(0.72, 0.50, away));   // always darker than the sky behind
+    }
+  }
 
   // Three mountain ranges in the distance, in front of them a forest ridge and a meadow with firs at the shore.
   // The valley under the light stays open.
@@ -257,13 +365,80 @@ void main() {
 
   // Water surface: darker, deeper toward the front, a fringe of mist at the shore.
   if (dy > 0.0) {
-    col = mix(col * uC[16] * 0.90, uC[17], 0.16 + 0.60 * smoothstep(0.0, 0.50, dy));
+    // Faces turned to the viewer show more of the depth, wind fields are a shade duller.
+    col = mix(col * uC[16] * 0.90, uC[17], clamp(0.16 + 0.60 * smoothstep(0.0, 0.50, dy) + 0.05 * wvS.y + 0.13 * wvGust, 0.0, 1.0));
+    // The wake is lit from the side of the bright spot.
+    float wk = wvWake.y + wvWake.x * clamp((SUN.x - p.x) * 3.0, -1.0, 1.0) * 0.6;
+    col *= 1.0 - 0.03 * wvS.y - 0.55 * wk;
+    // Faces turned away catch the low light: a lane under the bright spot, unresolved and smooth
+    // far out, breaking into glints on the ripples toward the viewer.
+    float lane = exp(-pow((p.x - SUN.x) / (0.06 + 0.32 * dy), 2.0));
+    float reach = smoothstep(0.0, 0.02, dy) * exp(-dy / 0.22) * smoothstep(0.42, 0.24, dy);
+    float back = max(-wvS.y, 0.0);
+    float glint = smoothstep(0.11, 0.34, -wvRip * (1.0 + 0.7 * wvGust)) + 0.35 * wvFar;
+    vec3 lightCol = mix(uC[5], vec3(1.0), 0.35) * (0.030 + 0.050 * b) * uK.w;
+    col *= 1.0 + 0.10 * glint * smoothstep(0.0, 0.04, dy) * (1.0 - 0.4 * smoothstep(0.25, 0.50, dy));
+    col += lightCol * ((0.8 * back + 3.5 * glint) * lane * reach + 2.0 * max(-wk, 0.0));
   }
   {
     float sy = abs(p.y - Y0);
     float bn = fbm2(vec2(p.x * 2.2 - uT * 0.012, 3.7 + sy * 14.0));
     float band = exp(-pow(sy / (0.012 + 0.026 * b), 2.0)) * (0.10 + 0.90 * smoothstep(0.25, 0.75, bn));
     col = mix(col, mistCol * mix(1.0, 0.92, water), clamp(band * (0.20 + 0.30 * b) * uK.x, 0.0, 1.0));
+  }
+
+  // A small lake monster crosses the lake once during the exercise.
+  if (uSwim >= 0.0) {
+    float hw = 0.5 * uRes.x / uRes.y;
+    const float MS = 0.040;                                 // size
+    vec2 mo = vec2(mix(-hw - 0.14, hw + 0.14, uSwim), Y0 - 0.066);
+    // Its bow wave, wake and rings are part of the water, see wake().
+    vec2 l = (p - mo) / MS;
+    if (abs(l.x + 0.25) < 2.05 && abs(l.y) < 1.75) {
+      vec2 k = l;
+      if (l.y < 0.0) {                                      // mirror image, bent by the same waves as the shore
+        k.y = -l.y * 1.12;
+        k += vec2(q.x - p.x, q.y - Y0 - dy) / MS;
+        k.x += 0.045 * sin(l.y * 21.0 + uT * 1.7) * min(1.0, -l.y * 3.0);
+      }
+      // A slow wave runs from head to tail. Now and then it blinks, more rarely it glances over.
+      float ph = uT * 1.05;
+      float look = smoothstep(0.78, 0.82, fract(uT / 23.0 + 0.30)) * smoothstep(0.95, 0.91, fract(uT / 23.0 + 0.30));
+      float blink = smoothstep(0.022, 0.004, abs(fract(uT / 6.7 + 0.25) - 0.5));
+      vec4 mv = 0.045 * sin(ph - vec4(1.3, 2.4, 3.5, 0.0));
+      float tilt = 0.07 * sin(ph * 0.5 + 1.0) - 0.20 * look;
+      vec2 h, hh;
+      float d = monster(k, mv, tilt, h);
+      vec2 n = normalize(vec2(monster(k + vec2(0.04, 0.0), mv, tilt, hh), monster(k + vec2(0.0, 0.04), mv, tilt, hh)) - d + 1e-5);
+      float e = aa / MS;
+      float body = smoothstep(e, -e, d);
+
+      // Skin from the colours of the mood, with some air in it. Light comes from where the sun is.
+      vec2 sun = normalize(vec2((SUN.x - mo.x) * 1.4, 0.42));
+      vec3 skin = mix(mix(uC[9], uC[13], 0.50), mistCol, 0.06 + 0.30 * uStars);
+      float edge = smoothstep(-0.24, -0.03, d);
+      float under = smoothstep(-0.25, 0.75, dot(n, vec2(0.62, -0.78))) * smoothstep(0.15, 0.55, k.x) * edge;
+      skin = mix(skin, uC[11], 0.32 * under);               // pale throat
+      skin *= 0.86 + 0.16 * n.y * edge;
+      vec2 sp = vec2(k.x, k.y - mv.x);                       // freckles on the back
+      float spots = max(smoothstep(0.075, 0.045, length(sp - vec2(-0.48, 0.10))), max(smoothstep(0.060, 0.032, length(sp - vec2(-0.22, 0.14))), smoothstep(0.050, 0.025, length(sp - vec2(-0.02, 0.05)))));
+      skin = mix(skin, uC[11], 0.22 * spots);
+      skin += uC[5] * (0.03 + 0.28 * edge) * max(dot(n, sun), 0.0) * uK.w;
+
+      // Face: blush, a dark eye with a spark of light, a small smile.
+      vec2 ec = vec2(0.13 + 0.035 * look, 0.035 - 0.030 * look);
+      float el = length((h - ec) * vec2(1.0, 1.0 + 7.0 * blink));
+      skin = mix(skin, uC[1], 0.34 * smoothstep(0.13, 0.03, length(h - vec2(0.06, -0.15))));
+      skin = mix(skin, uC[11], 0.22 * smoothstep(0.19, 0.09, el));
+      float sm = abs(length(h - vec2(0.31, 0.03)) - 0.15);
+      skin *= 1.0 - 0.45 * smoothstep(0.022 + e, 0.022 - e, sm) * smoothstep(-0.05, -0.09, h.y) * smoothstep(0.42, 0.37, h.x);
+      skin = mix(skin, skin * 0.16, smoothstep(0.080 + e, 0.080 - e, el));
+      skin += mix(uC[5], vec3(1.0), 0.5) * 0.85 * (1.0 - blink) * smoothstep(0.030 + e, 0.030 - e, length(h - ec - vec2(0.022 * sign(sun.x), 0.028)));
+
+      if (l.y >= 0.0) col = mix(col, mix(skin, mistCol, 0.08), body);
+      else col = mix(col, skin * 0.72, body * 0.72 * exp(-k.y * 1.1) * (0.78 + 0.22 * sin(l.y * 34.0 - uT * 1.3)));
+      col += mistCol * 0.15 * smoothstep(0.05, 0.0, abs(l.y)) * smoothstep(0.10, -0.03, d);   // light on the waterline
+    }
   }
 
   // Brightness follows the breath.
@@ -311,7 +486,7 @@ function createScene(canvas, theme, mode) {
   gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 
   const u = {};
-  for (const n of ['uRes', 'uT', 'uB', 'uDim', 'uRest', 'uGrain', 'uC', 'uK', 'uStars']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uRes', 'uT', 'uB', 'uDim', 'uRest', 'uGrain', 'uSwim', 'uC', 'uK', 'uStars']) u[n] = gl.getUniformLocation(prog, n);
 
   function setTheme(name, fassung) {
     const pal = palette(name, fassung);
@@ -338,7 +513,7 @@ function createScene(canvas, theme, mode) {
 
   return {
     setTheme,
-    draw({ t = 0, b = 0.5, dim = 0, rest = 0, liveGrain = true }) {
+    draw({ t = 0, b = 0.5, dim = 0, rest = 0, swim = -1, liveGrain = true }) {
       if (lost) return;
       fit();
       // The grain changes about twelve times per second, like film grain.
@@ -350,6 +525,7 @@ function createScene(canvas, theme, mode) {
       gl.uniform1f(u.uDim, dim);
       gl.uniform1f(u.uRest, rest);
       gl.uniform1f(u.uGrain, grainSeed);
+      gl.uniform1f(u.uSwim, swim);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
   };

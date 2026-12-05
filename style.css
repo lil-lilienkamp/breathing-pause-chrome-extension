@@ -45,7 +45,12 @@ body[data-theme="nebelwald"] {
    Light: the landscape is brighter, the light text gets more support.
    Dark: glare-free, text and button are slightly muted. */
 body[data-mode="hell"] { --shadow-a: .78; --glass-a: .60; }
-body[data-mode="hell"] .top { background: linear-gradient(to bottom, rgb(var(--shade) / .34), rgb(var(--shade) / .16) 55%, rgb(var(--shade) / 0)); padding-bottom: 46px; }
+body[data-mode="hell"] .top {
+  background: linear-gradient(to bottom, rgb(var(--shade) / .52), rgb(var(--shade) / .3) 55%, rgb(var(--shade) / 0)); padding-bottom: 46px;
+  text-shadow: 0 0 8px rgb(var(--shade) / .6), 0 1px 18px rgb(var(--shade) / .6);
+}
+body[data-mode="hell"] :is(.site, .rest, .stats) { color: rgb(255 248 240 / .92); }
+body[data-mode="hell"] :is(.rest, .stats) { text-shadow: 0 0 8px rgb(var(--shade) / .55), 0 1px 14px rgb(var(--shade) / var(--shadow-a)); }
 body[data-mode="dunkel"] { --ink: #efe7dc; --soft: rgba(239, 231, 220, .72); --faint: rgba(239, 231, 220, .28); }
 
 * { box-sizing: border-box; }
@@ -59,6 +64,8 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
+/* If the window is too small for the content, the page scrolls instead of clipping */
+body.pause { overflow-y: auto; }
 [hidden] { display: none !important; }
 
 /* Landscape */
@@ -81,7 +88,7 @@ body {
 
 /* Header */
 .top {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 2;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2;
   text-shadow: 0 1px 18px rgb(var(--shade) / .55);
   display: flex; gap: .45em; align-items: baseline;
   padding: clamp(22px, 4.4vh, 40px) var(--edge);
@@ -92,16 +99,23 @@ body {
 
 /* Stage: the text sits at the bottom left on the water, the light on the right */
 .stage {
-  position: relative; z-index: 1; height: 100%;
+  position: relative; z-index: 1; min-height: 100%;
   display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 0 var(--edge) clamp(40px, 10.5vh, 104px);
+  padding: calc(2 * clamp(22px, 4.4vh, 40px) + 32px) var(--edge) clamp(40px, 10.5vh, 104px);
 }
 
-.breath { transition: opacity .5s; }
+/* The shortcut sits beside counter and ticks, never beside the word, so the two cannot collide */
+.breath {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); grid-template-rows: auto 1fr auto;
+  column-gap: 40px; transition: opacity .5s;
+}
+.cue { grid-column: 1 / -1; }
+.rest { grid-area: 2 / 1; align-self: end; }
+.ticks { grid-area: 3 / 1; }
 .cue {
   margin: 0 0 0 -.045em;
   font-family: var(--display); font-weight: 400;
-  font-size: clamp(60px, 10.6vw, 168px); line-height: .98;
+  font-size: min(clamp(60px, 10.6vw, 168px), 12.8vw); line-height: .98;
   letter-spacing: .004em; white-space: nowrap;
   text-shadow: 0 2px 44px rgb(var(--shade) / var(--shadow-a)), 0 1px 3px rgb(var(--shade) / calc(var(--shadow-a) * .35));
   transition: opacity .32s ease, filter .32s ease;
@@ -133,7 +147,10 @@ body {
   text-wrap: balance;
   text-shadow: 0 2px 40px rgb(var(--shade) / var(--shadow-a)), 0 1px 3px rgb(var(--shade) / calc(var(--shadow-a) * .35));
 }
-.stats { margin: 14px 0 0; color: var(--soft); font-size: 15px; min-height: 1.5em; }
+.stats {
+  margin: 14px 0 0; color: var(--soft); font-size: 15px; min-height: 1.5em;
+  text-shadow: 0 1px 14px rgb(var(--shade) / var(--shadow-a));
+}
 
 .choices { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; margin-top: 22px; }
 
@@ -164,7 +181,7 @@ button.primary:active { transform: scale(.98); }
 .search:focus-within { background: rgb(var(--glass) / .66); box-shadow: inset 0 0 0 2px var(--apricot), 0 10px 40px rgb(var(--shade) / .25); }
 .search input {
   flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none;
-  font-size: 17px;
+  font-size: 17px; text-overflow: ellipsis;
 }
 .search input::placeholder { color: rgba(255, 244, 232, .80); opacity: 1; }
 .search .go {
@@ -176,7 +193,7 @@ button.primary:active { transform: scale(.98); }
 .search .go:hover { background: rgba(255, 244, 232, .26); }
 
 button.quiet {
-  display: block; margin: 20px 0 0 -4px; padding: 6px 4px;
+  display: block; margin: 20px 0 0; margin-inline-start: -4px; padding: 6px 4px;
   color: rgba(255, 244, 232, .66); font-size: 15px;
   text-decoration: underline; text-decoration-color: rgba(255, 244, 232, .28); text-underline-offset: 4px;
   transition: color .2s, text-decoration-color .2s;
@@ -206,8 +223,11 @@ body.options { overflow: auto; }
   background: rgba(255, 244, 232, .07); border: 0; border-radius: 14px; padding: 12px 14px;
   box-shadow: inset 0 0 0 1px rgba(255, 244, 232, .26);
 }
-.panel textarea { min-height: 248px; resize: vertical; line-height: 1.7; display: block; }
+/* Addresses stay left to right, also in Arabic and Urdu */
+.panel textarea { direction: ltr; min-height: 248px; max-height: 70vh; field-sizing: content; resize: vertical; line-height: 1.7; display: block; }
 .panel select { height: 48px; }
+.panel textarea, .panel select { transition: box-shadow .15s; }
+.panel textarea:hover, .panel select:hover { box-shadow: inset 0 0 0 1px rgba(255, 244, 232, .5); }
 .panel textarea:focus, .panel select:focus { outline: 2px solid var(--apricot); outline-offset: 1px; }
 .panel select option { color: #111; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -221,7 +241,12 @@ body.options { overflow: auto; }
   .search { flex: none; }
 }
 @media (max-height: 560px) {
-  .cue { font-size: clamp(48px, 16vh, 96px); }
+  .cue { font-size: min(clamp(48px, 16vh, 96px), 12.8vw); }
+  .ask h1 { font-size: clamp(26px, 6.6vh, 36px); }
+  .stats { margin-top: 8px; }
+  .choices { margin-top: 16px; }
+  button.quiet { margin-top: 12px; }
+  .err:empty { min-height: 0; margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -257,19 +282,27 @@ body.options { overflow: auto; }
 .seg label:hover span { color: var(--ink); }
 .seg input:checked + span { background: var(--ink); color: var(--deep); font-weight: 600; }
 .seg input:focus-visible + span { outline: 2px solid var(--apricot); outline-offset: 2px; }
-.note { margin: 14px 0 0; min-height: 1.5em; font-size: 15px; color: var(--soft); }
+.note { margin: 10px 0 calc(-.45 * clamp(24px, 4vw, 40px)); min-height: 1.5em; font-size: 15px; color: var(--soft); }
 @media (max-width: 620px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 
 /* Search-only shortcut (only before YouTube), bottom right, deliberately quiet */
-.skip {
-  position: fixed; z-index: 1; right: var(--edge); bottom: clamp(40px, 10.5vh, 104px);
-  max-width: 300px; text-align: right; transition: opacity .5s;
+.skip { grid-area: 2 / 2 / 4 / 3; align-self: end; text-align: end; }
+.skip button.quiet {
+  margin: 0; margin-inline: auto -4px;
+  color: rgba(255, 244, 232, .84); text-decoration-color: rgba(255, 244, 232, .4);
+  text-shadow: 0 1px 12px rgb(var(--shade) / var(--shadow-a));
 }
-.skip button.quiet { margin: 0 -4px 0 auto; }
-.skip .hint { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: rgba(255, 244, 232, .74); text-shadow: 0 1px 12px rgba(10, 14, 34, .45); }
+.skip button.quiet:hover { color: var(--ink); text-decoration-color: var(--ink); }
+.skip .hint { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: rgba(255, 244, 232, .74); text-shadow: 0 1px 12px rgb(var(--shade) / var(--shadow-a)); }
 .skip[hidden] { display: none; }
 
-/* Languages written right to left: the search-only shortcut switches sides */
-[dir="rtl"] .skip { right: auto; left: var(--edge); text-align: left; }
-[dir="rtl"] .skip button.quiet { margin: 0 auto 0 -4px; }
+/* Narrow windows: the shortcut moves below the counter instead of sitting beside it */
+@media (max-width: 760px) {
+  .breath { display: block; }
+  .skip { max-width: 34em; margin-top: 22px; text-align: start; }
+  .skip button.quiet { margin-inline: -4px auto; }
+}
+
+/* Languages written right to left */
 [dir="rtl"] .cue { margin: 0; }
+[dir="rtl"] .ticks i { transform-origin: right; }

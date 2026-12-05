@@ -56,7 +56,7 @@ const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * x);   // soft at both ends
 
 function paint(b, restAmount) {
   breathNow = b;
-  if (scene) scene.draw({ t: flow, b, dim, rest: restAmount, liveGrain: !calm.matches });
+  if (scene) scene.draw({ t: flow, b, dim, rest: restAmount, swim: elapsed / total, liveGrain: !calm.matches });
   else light.style.opacity = (0.35 + 0.65 * b) * (1 - 0.6 * dim);
 }
 

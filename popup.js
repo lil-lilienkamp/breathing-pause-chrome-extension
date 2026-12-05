@@ -7,6 +7,10 @@ $('settings').addEventListener('click', () => { chrome.runtime.openOptionsPage()
 (async () => {
   const look = await send({ type: 'getTheme' });
   setLang((look && look.lang) || 'auto');
+  // Same colour mood and light/dark version as the breathing page (appearance only).
+  const mode = look && look.mode, dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  document.body.dataset.theme = (look && look.theme) || '';
+  document.body.dataset.mode = mode === 'hell' || mode === 'dunkel' ? mode : dark ? 'dunkel' : 'hell';
 
   // activeTab gives us the address of the tab the icon was clicked on, and nothing else.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
