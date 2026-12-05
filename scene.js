@@ -227,7 +227,7 @@ void main() {
     vec2 s = sa * min(1.0, fold / 2.7) + sb * min(1.0, fold / 9.0);
     s.y += (r1 * min(1.0, fold / 14.0) + 0.6 * r2 * min(1.0, fold / 48.0)) * rough;
     if (uSwim >= 0.0) {
-      float mx = mix(-0.14, 0.14, uSwim) + (uSwim - 0.5) * uRes.x / uRes.y;   // same course as the monster below
+      float mx = mix(-0.14, 0.14, uSwim) + (uSwim - 0.5) * uRes.x / uRes.y + 0.0048 * sin(uT * 1.65 + 1.0);   // same course as the monster below
       // Seen a little steeper than the lake, so that the rings stay readable. It fades as the swimmer leaves.
       wvWake = wake((W - vec2((mx + 0.035) * 9.434, 9.434)) * vec2(1.0, 0.667), px * 0.667) * smoothstep(1.0, 0.94, uSwim);
       s += wvWake * 1.6;
@@ -391,7 +391,8 @@ void main() {
   if (uSwim >= 0.0) {
     float hw = 0.5 * uRes.x / uRes.y;
     const float MS = 0.040;                                 // size
-    vec2 mo = vec2(mix(-hw - 0.14, hw + 0.14, uSwim), Y0 - 0.066);
+    // It swims in strokes: a push, then a glide, so its speed swells and ebbs.
+    vec2 mo = vec2(mix(-hw - 0.14, hw + 0.14, uSwim) + 0.0048 * sin(uT * 1.65 + 1.0), Y0 - 0.066);
     // Its bow wave, wake and rings are part of the water, see wake().
     vec2 l = (p - mo) / MS;
     if (abs(l.x + 0.25) < 2.05 && abs(l.y) < 1.75) {
@@ -401,12 +402,15 @@ void main() {
         k += vec2(q.x - p.x, q.y - Y0 - dy) / MS;
         k.x += 0.045 * sin(l.y * 21.0 + uT * 1.7) * min(1.0, -l.y * 3.0);
       }
-      // A slow wave runs from head to tail. Now and then it blinks, more rarely it glances over.
-      float ph = uT * 1.05;
+      // Each stroke sends a wave from head to tail that grows on the way: the back rolls, the
+      // second hump dips under and comes up again, the tail sweeps. Now and then it blinks,
+      // more rarely it glances over.
+      float ph = uT * 1.65;
+      k.y -= 0.030 * sin(ph + 0.4);
       float look = smoothstep(0.78, 0.82, fract(uT / 23.0 + 0.30)) * smoothstep(0.95, 0.91, fract(uT / 23.0 + 0.30));
       float blink = smoothstep(0.022, 0.004, abs(fract(uT / 6.7 + 0.25) - 0.5));
-      vec4 mv = 0.045 * sin(ph - vec4(1.3, 2.4, 3.5, 0.0));
-      float tilt = 0.07 * sin(ph * 0.5 + 1.0) - 0.20 * look;
+      vec4 mv = vec4(0.055, 0.105, 0.150, 0.040) * sin(ph - vec4(1.1, 2.3, 3.5, 0.0));
+      float tilt = 0.085 * sin(ph - 0.5) + 0.03 * sin(ph * 0.37 + 1.0) - 0.20 * look;   // the head nods into each stroke
       vec2 h, hh;
       float d = monster(k, mv, tilt, h);
       vec2 n = normalize(vec2(monster(k + vec2(0.04, 0.0), mv, tilt, hh), monster(k + vec2(0.0, 0.04), mv, tilt, hh)) - d + 1e-5);
