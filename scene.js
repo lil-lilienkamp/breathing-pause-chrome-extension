@@ -1,0 +1,356 @@
+// Atempause: the landscape. A still lake in front of layered mountain ranges, forest and meadow
+// at the shore, mist in the valleys. Everything is generated in the fragment shader,
+// there are no images and no library.
+//
+// createScene(canvas, theme, mode) returns { draw({ t, b, dim, rest }), setTheme(name, mode) }
+// or null if WebGL is missing. The colours come from a named mood (THEMES),
+// each available in two versions: 'hell' (more daylight) and 'dunkel' (deep dusk, first stars).
+//   t    seconds, for mist drift and waves
+//   b    breath 0..1 (0 breathed out, 1 breathed in)
+//   dim  0..1, dimmed and desaturated (paused)
+//   rest 0..1, settled down (question, settings)
+
+// Colour moods. Each row is a colour (RGB 0..1), the order matches the
+// names in THEME_KEYS. k: amount of mist, amount of cloud, snow on distant peaks, light strength.
+// hell and dunkel: how strongly the base palette is lightened or
+// darkened for the respective version (see palette()).
+const THEME_KEYS = ['sky0', 'sky1', 'sky2', 'sky3', 'sky4', 'sun', 'cloudLo', 'cloudHi', 'far', 'mid',
+  'mistCool', 'mistWarm', 'forestDark', 'forestLit', 'meadowDark', 'meadowLit', 'waterTint', 'waterDeep',
+  'exhale', 'inhale'];
+const THEMES = {
+  morgenrot: {
+    sky0: [1.00, 0.84, 0.60], sky1: [0.99, 0.66, 0.58], sky2: [0.70, 0.70, 0.86], sky3: [0.36, 0.55, 0.82], sky4: [0.15, 0.31, 0.60],
+    sun: [1.00, 0.88, 0.66], cloudLo: [1.00, 0.66, 0.58], cloudHi: [0.90, 0.80, 0.90],
+    far: [0.62, 0.60, 0.78], mid: [0.28, 0.35, 0.50], mistCool: [0.84, 0.82, 0.88], mistWarm: [1.00, 0.88, 0.76],
+    forestDark: [0.06, 0.18, 0.14], hell: 0.55, dunkel: 1.0, forestLit: [0.24, 0.42, 0.20], meadowDark: [0.12, 0.27, 0.13], meadowLit: [0.43, 0.55, 0.25],
+    waterTint: [0.78, 0.90, 1.00], waterDeep: [0.04, 0.15, 0.32],
+    exhale: [0.64, 0.71, 0.86], inhale: [1.05, 1.04, 1.00], k: [1.0, 1.0, 0.0, 1.0]
+  },
+  abendrot: {
+    sky0: [1.00, 0.70, 0.30], sky1: [0.97, 0.41, 0.25], sky2: [0.62, 0.26, 0.38], sky3: [0.17, 0.21, 0.46], sky4: [0.05, 0.09, 0.27],
+    sun: [1.00, 0.76, 0.42], cloudLo: [1.00, 0.50, 0.30], cloudHi: [0.58, 0.30, 0.44],
+    far: [0.52, 0.32, 0.42], mid: [0.20, 0.16, 0.28], mistCool: [0.62, 0.46, 0.54], mistWarm: [1.00, 0.72, 0.48],
+    forestDark: [0.035, 0.10, 0.09], hell: 0.6, dunkel: 0.85, forestLit: [0.22, 0.27, 0.11], meadowDark: [0.06, 0.14, 0.09], meadowLit: [0.42, 0.38, 0.13],
+    waterTint: [0.82, 0.86, 1.00], waterDeep: [0.03, 0.08, 0.23],
+    exhale: [0.60, 0.63, 0.84], inhale: [1.08, 1.04, 1.00], k: [0.8, 1.2, 0.0, 1.15]
+  },
+  bergsee: {
+    sky0: [0.97, 0.94, 0.84], sky1: [0.76, 0.87, 0.90], sky2: [0.40, 0.66, 0.85], sky3: [0.19, 0.43, 0.70], sky4: [0.08, 0.23, 0.48],
+    sun: [1.00, 0.96, 0.84], cloudLo: [1.00, 0.95, 0.88], cloudHi: [0.84, 0.91, 0.97],
+    far: [0.54, 0.68, 0.82], mid: [0.19, 0.34, 0.45], mistCool: [0.80, 0.90, 0.95], mistWarm: [0.97, 0.98, 0.93],
+    forestDark: [0.03, 0.15, 0.13], hell: 0.4, dunkel: 1.0, forestLit: [0.13, 0.37, 0.23], meadowDark: [0.06, 0.22, 0.15], meadowLit: [0.27, 0.47, 0.25],
+    waterTint: [0.68, 0.95, 0.98], waterDeep: [0.02, 0.19, 0.30],
+    exhale: [0.60, 0.70, 0.84], inhale: [1.03, 1.04, 1.03], k: [0.9, 0.6, 1.0, 0.62]
+  },
+  nebelwald: {
+    sky0: [1.00, 0.92, 0.76], sky1: [0.93, 0.90, 0.76], sky2: [0.65, 0.76, 0.67], sky3: [0.40, 0.55, 0.50], sky4: [0.20, 0.33, 0.32],
+    sun: [1.00, 0.91, 0.72], cloudLo: [0.99, 0.93, 0.80], cloudHi: [0.76, 0.84, 0.76],
+    far: [0.62, 0.72, 0.65], mid: [0.27, 0.40, 0.35], mistCool: [0.82, 0.88, 0.81], mistWarm: [0.99, 0.95, 0.84],
+    forestDark: [0.05, 0.15, 0.09], hell: 0.45, dunkel: 1.0, forestLit: [0.27, 0.41, 0.17], meadowDark: [0.13, 0.26, 0.11], meadowLit: [0.52, 0.60, 0.25],
+    waterTint: [0.82, 0.95, 0.90], waterDeep: [0.04, 0.14, 0.13],
+    exhale: [0.60, 0.69, 0.72], inhale: [1.04, 1.04, 1.00], k: [1.6, 0.7, 0.0, 0.8]
+  },
+  daemmerung: {
+    sky0: [1.00, 0.80, 0.58], sky1: [0.90, 0.54, 0.47], sky2: [0.44, 0.31, 0.50], sky3: [0.13, 0.13, 0.30], sky4: [0.055, 0.06, 0.17],
+    sun: [1.00, 0.86, 0.64], cloudLo: [0.98, 0.60, 0.52], cloudHi: [0.50, 0.38, 0.58],
+    far: [0.50, 0.38, 0.56], mid: [0.24, 0.19, 0.31], mistCool: [0.74, 0.58, 0.70], mistWarm: [1.00, 0.83, 0.70],
+    forestDark: [0.06, 0.07, 0.13], hell: 1.0, dunkel: 0.5, forestLit: [0.16, 0.16, 0.20], meadowDark: [0.07, 0.08, 0.13], meadowLit: [0.22, 0.20, 0.22],
+    waterTint: [0.86, 0.86, 0.94], waterDeep: [0.045, 0.05, 0.13],
+    exhale: [0.70, 0.74, 0.88], inhale: [1.08, 1.06, 1.02], k: [1.0, 1.0, 0.0, 1.0]
+  }
+};
+const DEFAULT_THEME = 'morgenrot';
+
+// This much of each colour is left in the dark version (at dunkel = 1).
+const NIGHT = {
+  sky0: 0.66, sky1: 0.54, sky2: 0.42, sky3: 0.36, sky4: 0.32, sun: 0.80, cloudLo: 0.55, cloudHi: 0.40,
+  far: 0.46, mid: 0.42, mistCool: 0.50, mistWarm: 0.62, forestDark: 0.50, forestLit: 0.46,
+  meadowDark: 0.48, meadowLit: 0.42, waterTint: 1, waterDeep: 0.55, exhale: 1, inhale: 0.97
+};
+// And this is how strongly it is lightened in the light version: [share of white, boost] (at hell = 1).
+const DAY = {
+  sky0: [0.10, 0], sky1: [0.14, 0], sky2: [0.22, 0.10], sky3: [0.20, 0.40], sky4: [0.14, 0.70], sun: [0, 0],
+  cloudLo: [0.20, 0], cloudHi: [0.30, 0.10], far: [0.14, 0.10], mid: [0.08, 0.25], mistCool: [0.20, 0], mistWarm: [0.10, 0],
+  forestDark: [0, 0.45], forestLit: [0, 0.30], meadowDark: [0, 0.40], meadowLit: [0, 0.22],
+  waterTint: [0, 0], waterDeep: [0, 0.75], exhale: [0.55, 0], inhale: [0, 0]
+};
+
+// Returns the finished colours (20 × RGB) and key figures (mist, clouds, snow, light, stars).
+function palette(name, mode) {
+  const th = THEMES[name] || THEMES[DEFAULT_THEME];
+  const dark = mode === 'dunkel';
+  const a = dark ? th.dunkel : th.hell;
+  const colors = THEME_KEYS.flatMap(key => th[key].map((v, ch) => {
+    if (dark) {
+      if (key === 'exhale' || key === 'inhale') return v * (1 + (NIGHT[key] - 1) * a);
+      // Darkening quickly turns warm tones grey-brown, so make them a bit cooler and more saturated.
+      const lum = 0.30 * th[key][0] + 0.59 * th[key][1] + 0.11 * th[key][2];
+      const sat = lum + (v - lum) * (1 + 0.30 * a);
+      const cool = (key === 'sky1' || key === 'sky2' || key === 'cloudLo' ? [0.86, 0.90, 1.20] : [0.92, 0.96, 1.10])[ch];
+      return Math.max(0, sat * (1 + (NIGHT[key] - 1) * a) * (1 + (cool - 1) * a * 0.7));
+    }
+    const [white, gain] = DAY[key];
+    return Math.min(1.1, (v + (1 - v) * white * a) * (1 + gain * a));
+  }));
+  const [mist, cloud, snow, glow] = th.k;
+  return { colors, k: [mist, cloud, snow, glow * (dark ? 1 - 0.25 * a : 1)], stars: dark ? a : 0 };
+}
+
+const SCENE_FRAG = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uT, uB, uDim, uRest, uGrain;
+uniform vec3 uC[20];                    // colours of the mood, order as in THEME_KEYS
+uniform vec4 uK;                        // mist, clouds, snow, light
+uniform float uStars;                   // first stars (dark version only)
+
+const float Y0 = 0.045;                 // shoreline, slightly above the middle of the image
+const vec2 SUN = vec2(0.30, 0.060);     // light source behind the valley, right of centre
+
+float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+float hash2(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float n1(float x) {
+  float i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(hash1(i), hash1(i + 1.0), f);
+}
+float n2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+             mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float white(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float tri(float x) { return 1.0 - abs(fract(x) - 0.5) * 2.0; }
+float fbm1(float x) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 6; i++) { s += a * n1(x); x = x * 2.07 + 17.13; a *= 0.48; }
+  return s;
+}
+float fbm2(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * n2(p); p = p * 2.02 + vec2(13.1, 7.7); a *= 0.5; }
+  return s;
+}
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float b = uB;
+
+  // The whole image space rises barely noticeably as you breathe in.
+  p = (p - SUN) * (1.0 - 0.014 * b) + SUN;
+
+  // Water: reflection with fine waves that get denser in the distance.
+  float dy = Y0 - p.y;
+  float water = step(0.0, dy);
+  vec2 q = p;
+  if (dy > 0.0) {
+    float v = log(1.0 + dy * 26.0);
+    float r = fbm2(vec2(p.x * 1.3 + uT * 0.020, v * 30.0 - uT * 0.10)) - 0.5;
+    float r2 = n2(vec2(p.x * 7.0 - uT * 0.04, v * 95.0 + uT * 0.14)) - 0.5;
+    float k = dy / (dy + 0.04);
+    q.x = p.x + r * 0.012 * k;
+    q.y = Y0 + dy * (1.0 + (r * 0.15 + r2 * 0.045) * k);
+  }
+  float y = q.y - Y0;                    // height above the shore
+
+  // Sky: five colours from the horizon to the zenith. When breathing in, the warm band rises.
+  float st = clamp(y / 0.46, 0.0, 1.0) / (0.80 + 0.42 * b);
+  vec3 col = mix(uC[0], uC[1], smoothstep(0.00, 0.20, st));
+  col = mix(col, uC[2], smoothstep(0.14, 0.50, st));
+  col = mix(col, uC[3], smoothstep(0.40, 0.86, st));
+  col = mix(col, uC[4], smoothstep(0.80, 1.25, st));
+
+  // Light behind the mountains.
+  vec2 sd = (q - SUN) * vec2(0.80, 1.70);
+  float glow = exp(-length(sd) * 4.6);
+  float core = exp(-length(sd) * 13.0);
+  vec3 sunCol = uC[5];
+  col += (sunCol * glow * (0.20 + 0.34 * b) + mix(sunCol, vec3(1.0), 0.45) * core * (0.16 + 0.34 * b)) * uK.w;
+
+  // First stars high in the sky. They fade as it gets brighter while breathing in.
+  if (uStars > 0.0) {
+    vec2 sg = q * 150.0;
+    vec2 id = floor(sg);
+    float pick = hash2(id + 3.1);
+    vec2 sp = fract(sg) - 0.5 - 0.6 * (vec2(hash2(id + 11.7), hash2(id + 27.3)) - 0.5);
+    float star = smoothstep(0.16, 0.0, length(sp)) * step(0.972, pick) * (0.35 + 0.65 * hash2(id + 41.9));
+    star *= 0.85 + 0.15 * sin(uT * (0.6 + 2.0 * pick) + pick * 90.0);
+    col += vec3(0.95, 0.96, 1.0) * star * uStars * smoothstep(0.17, 0.40, y) * (0.80 - 0.50 * b) * (1.0 - water * 0.6);
+  }
+
+  // High veil clouds, lit from below.
+  float cl = fbm2(vec2(q.x * 1.25 + uT * 0.006, y * 10.0 + 3.0));
+  cl = smoothstep(0.50, 0.78, cl) * smoothstep(0.10, 0.22, y) * smoothstep(0.50, 0.30, y);
+  col = mix(col, mix(uC[6], uC[7], smoothstep(0.16, 0.40, y)), cl * (0.26 + 0.20 * b) * uK.y);
+
+  // Three mountain ranges in the distance, in front of them a forest ridge and a meadow with firs at the shore.
+  // The valley under the light stays open.
+  float aa = 1.6 / uRes.y;
+  vec3 mistCol = mix(uC[10], uC[11], clamp(glow * 1.6 + 0.30 * b, 0.0, 1.0));
+  float valley = smoothstep(0.02, 0.52, abs(q.x - SUN.x));
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float d = fi / 4.0;
+    float amp = mix(0.215, 0.060, d) * mix(mix(0.30, 0.85, d), 1.0, valley);
+    float n = fbm1(q.x * mix(1.55, 3.3, d) + fi * 37.7 + 4.2);
+    float h = amp * (0.22 + 1.25 * n) + 0.004;
+    if (i == 4) h = 0.105 * smoothstep(0.34, 0.92, n) * mix(0.75, 1.0, valley);   // meadow, in places flat down to the water
+    float ground = h;
+    if (i == 3) {                                           // forest ridge: dense conifers
+      float tx = q.x * 74.0;
+      h += 0.022 * pow(tri(tx), 1.45) * (0.30 + 0.70 * hash1(floor(tx)));
+    }
+    if (i == 4) {                                           // groups of firs on the shore meadow
+      float tx = q.x * 47.0 + 0.6 * n1(q.x * 11.0);
+      float tree = pow(tri(tx), 1.5) * (0.35 + 0.65 * hash1(floor(tx) + 50.0));
+      tree = max(tree, 0.55 * pow(tri(tx * 2.0 + 0.37), 1.5) * hash1(floor(tx * 2.0 + 0.37) + 9.0));
+      h += 0.044 * tree * smoothstep(0.40, 0.58, n1(q.x * 2.6 + 9.0));
+    }
+    if (i >= 2) {                                           // mist bank in front of the farther ranges
+      float lift = (0.012 + 0.040 * b) * (1.6 - 0.3 * fi);
+      float wn = fbm2(vec2(q.x * 1.5 - uT * 0.014 * (fi - 1.0) + fi * 9.7, y * 22.0 - fi * 4.0));
+      float wisp = smoothstep(0.40, 0.74, wn) * exp(-pow((y - lift) / (0.018 + 0.016 * b), 2.0));
+      col = mix(col, mistCol, clamp(wisp * (0.50 + 0.25 * b) * uK.x, 0.0, 1.0));
+    }
+    float m = smoothstep(h + aa * (2.4 - d), h - aa, y);
+
+    vec3 rc;
+    if (i < 3) {
+      rc = mix(uC[8], uC[9], pow(fi / 2.0, 0.8));
+      rc = mix(rc, sunCol, glow * 0.55 * (1.0 - d));        // haze in the backlight
+      rc *= 0.90 + 0.10 * smoothstep(0.0, h, y);
+      if (i < 2) {                                          // snow on the distant peaks
+        float sv = n1(q.x * 9.0 + fi * 7.0) - 0.5;           // the snow line wavers gently
+        float sn = smoothstep(0.10 - 0.03 * fi, 0.0, h - y) * smoothstep(0.110, 0.175, y + 0.03 * sv);
+        rc = mix(rc, mix(vec3(0.78, 0.86, 0.96), vec3(1.0, 0.97, 0.92), clamp(glow + 0.3 * b, 0.0, 1.0)), sn * uK.z * (0.72 - 0.30 * fi) * (1.0 - 0.55 * uStars));
+      }
+    } else if (i == 3) {
+      float tex = n2(vec2(q.x * 170.0, y * 260.0));
+      float lit = clamp(glow * 1.5 + 0.22 * b + 0.25 * smoothstep(ground - 0.012, h, y), 0.0, 1.0) * (0.50 + 0.50 * tex);
+      rc = mix(mix(uC[12], uC[13], lit), uC[9], 0.22);      // some air between ridge and shore
+    } else {
+      float tex = n2(vec2(q.x * 70.0, y * 420.0));
+      float lit = clamp(0.30 + glow * 1.7 + 0.30 * b, 0.0, 1.0) * (0.72 + 0.28 * tex) * (0.68 + 0.32 * n1(q.x * 7.0 + 2.0));
+      vec3 meadow = mix(uC[14], uC[15], lit * (0.55 + 0.45 * smoothstep(0.0, ground, y)));
+      meadow = mix(meadow, uC[9], 0.10);                    // a touch of air so the green does not look pasted on
+      float tex2 = n2(vec2(q.x * 230.0, y * 320.0));
+      vec3 firs = mix(uC[12], uC[13], clamp(glow * 1.3 + 0.18 * b, 0.0, 1.0) * (0.25 + 0.75 * tex2));
+      rc = mix(meadow, firs, smoothstep(ground - 0.004, ground + 0.002, y) * smoothstep(0.0015, 0.006, h - ground));
+    }
+
+    // Mist gathers at the foot of each range and rises with the breath.
+    float mh = (0.020 + 0.046 * b) * (1.25 - 0.55 * d);
+    float mn = fbm2(vec2(q.x * 2.3 - uT * 0.010 * (1.0 + 1.5 * d) + fi * 5.1, y * 9.0 + fi * 2.3 + uT * 0.004));
+    float mist = exp(-y / mh) * (0.16 + 1.25 * smoothstep(0.22, 0.78, mn)) * (0.50 + 0.50 * b) * uK.x;
+    rc = mix(rc, mistCol, clamp(mist, 0.0, 1.0) * (0.88 - 0.34 * d));
+    col = mix(col, rc, m);
+  }
+
+  // Water surface: darker, deeper toward the front, a fringe of mist at the shore.
+  if (dy > 0.0) {
+    col = mix(col * uC[16] * 0.90, uC[17], 0.16 + 0.60 * smoothstep(0.0, 0.50, dy));
+  }
+  {
+    float sy = abs(p.y - Y0);
+    float bn = fbm2(vec2(p.x * 2.2 - uT * 0.012, 3.7 + sy * 14.0));
+    float band = exp(-pow(sy / (0.012 + 0.026 * b), 2.0)) * (0.10 + 0.90 * smoothstep(0.25, 0.75, bn));
+    col = mix(col, mistCol * mix(1.0, 0.92, water), clamp(band * (0.20 + 0.30 * b) * uK.x, 0.0, 1.0));
+  }
+
+  // Brightness follows the breath.
+  col *= mix(uC[18], uC[19], b);
+  col = mix(col, col * vec3(0.72, 0.74, 0.86), uRest * 0.55);
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(lum * 0.92, lum * 0.94, lum * 1.08) * 0.52, uDim);
+
+  vec2 vg = gl_FragCoord.xy / uRes - 0.5;
+  col *= 1.0 - 0.55 * dot(vg, vg);
+
+  // Fine grain, also dithering against banding in the gradients.
+  float g1 = white(gl_FragCoord.xy + uGrain);
+  float g2 = white(gl_FragCoord.xy + uGrain + 71.3);
+  float grain = g1 + g2 - 1.0;                              // triangular distribution
+  col += grain * (0.010 + 0.022 * sqrt(clamp(lum, 0.0, 1.0)));
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+function createScene(canvas, theme, mode) {
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+  if (!gl) return null;
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+  };
+  const vs = compile(gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }');
+  const fs = compile(gl.FRAGMENT_SHADER, SCENE_FRAG);
+  if (!vs || !fs) return null;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.useProgram(prog);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // one triangle covers everything
+  const a = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+
+  const u = {};
+  for (const n of ['uRes', 'uT', 'uB', 'uDim', 'uRest', 'uGrain', 'uC', 'uK', 'uStars']) u[n] = gl.getUniformLocation(prog, n);
+
+  function setTheme(name, fassung) {
+    const pal = palette(name, fassung);
+    gl.uniform3fv(u.uC, new Float32Array(pal.colors));
+    gl.uniform4fv(u.uK, new Float32Array(pal.k));
+    gl.uniform1f(u.uStars, pal.stars);
+  }
+  setTheme(theme, mode);
+
+  let lost = false, grainSeed = 0, grainAt = -1;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; canvas.classList.add('off'); });
+
+  function fit() {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    // Soft surfaces do not need full Retina resolution: at most around 2.2 million pixels.
+    const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(2.2e6 / Math.max(1, cw * ch)));
+    const w = Math.max(2, Math.round(cw * scale)), h = Math.max(2, Math.round(ch * scale));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+
+  return {
+    setTheme,
+    draw({ t = 0, b = 0.5, dim = 0, rest = 0, liveGrain = true }) {
+      if (lost) return;
+      fit();
+      // The grain changes about twelve times per second, like film grain.
+      const step = liveGrain ? Math.floor(t * 12) : 0;
+      if (step !== grainAt) { grainAt = step; grainSeed = (step * 37.17) % 289; }
+      gl.uniform2f(u.uRes, canvas.width, canvas.height);
+      gl.uniform1f(u.uT, t);
+      gl.uniform1f(u.uB, b);
+      gl.uniform1f(u.uDim, dim);
+      gl.uniform1f(u.uRest, rest);
+      gl.uniform1f(u.uGrain, grainSeed);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+  };
+}

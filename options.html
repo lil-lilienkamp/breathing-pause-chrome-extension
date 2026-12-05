@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atempause: Settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="options">
+<div class="backdrop" aria-hidden="true"><i class="light"></i></div>
+<canvas class="scene" id="scene" aria-hidden="true"></canvas>
+
+<header class="top"><span class="brand">Atempause</span><span class="site" data-i18n="settings">Settings</span></header>
+
+<main class="stage">
+<section class="panel" id="look" hidden>
+  <h1 data-i18n="settings">Settings</h1>
+
+  <fieldset class="pick">
+    <legend data-i18n="theme">Colour mood</legend>
+    <div class="tiles" id="themes"></div>
+  </fieldset>
+
+  <fieldset class="pick">
+    <legend data-i18n="lightDark">Light or dark</legend>
+    <div class="seg" id="modes">
+      <label><input type="radio" name="mode" value="auto"><span data-i18n="auto">Match device</span></label>
+      <label><input type="radio" name="mode" value="hell"><span data-i18n="light">Light</span></label>
+      <label><input type="radio" name="mode" value="dunkel"><span data-i18n="dark">Dark</span></label>
+    </div>
+  </fieldset>
+  <fieldset class="pick">
+    <legend data-i18n="language">Language</legend>
+    <select id="langs" aria-label="Language"></select>
+  </fieldset>
+  <p class="note" id="lookstate" role="status"></p>
+</section>
+
+<section class="panel" id="locked" hidden>
+  <h2 data-i18n="sitesHead">Sites and duration</h2>
+  <p class="lead" data-i18n="sitesLead">The breathing exercise comes before these sites. Subpages and subdomains are included.</p>
+  <div class="save"><button class="primary" id="unlock" type="button" data-i18n="change">Change sites and duration</button></div>
+</section>
+
+<form class="panel" id="form" hidden>
+  <h2 data-i18n="sitesHead">Sites and duration</h2>
+  <p class="lead" data-i18n="sitesLead">The breathing exercise comes before these sites. Subpages and subdomains are included.</p>
+
+  <label class="field" for="sites" data-i18n="sitesLabel">Sites, one per line</label>
+  <textarea id="sites" spellcheck="false"></textarea>
+
+  <div class="row">
+    <div>
+      <label class="field" for="seconds" data-i18n="duration">Length of the exercise</label>
+      <select id="seconds">
+        <option value="40">2 breaths (40 s)</option>
+        <option value="60">3 breaths (60 s)</option>
+        <option value="100">5 breaths (100 s)</option>
+        <option value="120">6 breaths (2 min)</option>
+      </select>
+    </div>
+    <div>
+      <label class="field" for="passMinutes" data-i18n="passFor">Then open for</label>
+      <select id="passMinutes">
+        <option value="5">5 minutes</option>
+        <option value="10">10 minutes</option>
+        <option value="20">20 minutes</option>
+        <option value="30">30 minutes</option>
+        <option value="60">60 minutes</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="save">
+    <button class="primary" type="submit" data-i18n="save">Save</button>
+    <span id="state" role="status"></span>
+  </div>
+</form>
+</main>
+
+<script src="i18n.js"></script>
+<script src="scene.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

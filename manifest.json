@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "version": "1.4.0",
+  "description": "__MSG_description__",
+  "minimum_chrome_version": "121",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "__MSG_name__",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "storage",
+    "alarms",
+    "webNavigation",
+    "scripting",
+    "activeTab"
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.netflix.com/*",
+    "*://*.tiktok.com/*",
+    "*://*.twitch.tv/*",
+    "*://*.reddit.com/*",
+    "*://*.x.com/*",
+    "*://*.facebook.com/*",
+    "*://*.primevideo.com/*",
+    "*://*.amazon.de/*",
+    "*://*.disneyplus.com/*"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "incognito": "split",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pause.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "default_locale": "en"
+}

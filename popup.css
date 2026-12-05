@@ -1,0 +1,29 @@
+/* The small window that opens when you click the extension's icon. */
+:root { color-scheme: light dark; --bg: #f7f3ee; --ink: #1c2233; --soft: #5d6577; --line: rgba(28, 34, 51, .16); --fill: #1c2233; --on-fill: #fff7ee; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171c2c; --ink: #fff4e8; --soft: #a9b0c2; --line: rgba(255, 244, 232, .2); --fill: #fff4e8; --on-fill: #171c2c; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; width: 280px; padding: 18px 18px 14px;
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.45 "Avenir Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[hidden] { display: none !important; }
+p { margin: 0; }
+.brand { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--soft); }
+.host { margin-top: 12px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.state { margin-top: 4px; color: var(--soft); }
+#none { margin-top: 12px; }
+button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.primary {
+  display: block; width: 100%; margin-top: 14px; padding: 10px 14px; border-radius: 999px;
+  background: var(--fill); color: var(--on-fill); font-weight: 600;
+}
+.primary:disabled { opacity: .5; cursor: default; }
+.quiet {
+  display: block; margin: 14px 0 0 -4px; padding: 4px;
+  color: var(--soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
+}
+.quiet:hover { color: var(--ink); }

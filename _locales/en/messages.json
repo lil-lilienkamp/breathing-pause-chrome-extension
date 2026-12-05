@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "A breathing exercise before YouTube, Netflix and similar sites. Afterwards you decide whether you really want to open the page."
+  },
+  "actionTitle": {
+    "message": "Atempause: Settings"
+  }
+}

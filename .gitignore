@@ -1,0 +1,6 @@
+# Local only: personal additions, German working notes, design alternatives, tool config
+persoenlich.js
+intern/
+varianten/
+.impeccable/
+.DS_Store

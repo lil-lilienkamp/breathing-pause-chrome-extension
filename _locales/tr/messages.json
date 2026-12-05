@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "YouTube, Netflix ve benzeri sitelerden önce bir nefes egzersizi. Sonra sayfayı gerçekten açıp açmayacağına sen karar ver."
+  },
+  "actionTitle": {
+    "message": "Atempause: Ayarlar"
+  }
+}

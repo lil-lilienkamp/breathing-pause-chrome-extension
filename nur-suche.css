@@ -1,0 +1,19 @@
+/* Atempause, search-only mode: YouTube shows only the search box, search results and the chosen video.
+   Only injected into tabs opened via “search only”. Pure hiding, no script. */
+
+/* Home page: nothing except the header with the search box */
+ytd-browse { display: none !important; }
+
+/* Sidebar and routes to feeds */
+#guide, #guide-button, tp-yt-app-drawer, ytd-mini-guide-renderer,
+ytd-notification-topbar-button-renderer, ytd-topbar-logo-renderer { display: none !important; }
+
+/* Recommendations beside and after the video */
+#related, ytd-watch-next-secondary-results-renderer,
+.ytp-endscreen-content, .ytp-ce-element, .ytp-fullscreen-grid, .ytp-suggestion-set,
+.ytp-next-button, .ytp-prev-button, .ytp-autonav-toggle-button-container,
+.ytp-autonav-endscreen-countdown-overlay { display: none !important; }
+
+/* In search results: Shorts and interspersed suggestion rows */
+ytd-reel-shelf-renderer, grid-shelf-view-model, ytd-shelf-renderer,
+ytd-horizontal-card-list-renderer, ytd-rich-shelf-renderer { display: none !important; }

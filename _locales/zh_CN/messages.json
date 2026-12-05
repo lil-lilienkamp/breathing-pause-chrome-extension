@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "在 YouTube、Netflix 等网站之前先做一次呼吸练习，然后再决定是否真的要打开这个页面。"
+  },
+  "actionTitle": {
+    "message": "Atempause：设置"
+  }
+}

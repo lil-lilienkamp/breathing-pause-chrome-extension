@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "YouTube, Netflix போன்ற தளங்களைத் திறக்கும் முன் ஒரு மூச்சுப் பயிற்சி. பிறகு அந்தப் பக்கத்தைத் திறப்பதா என்று நீயே முடிவு செய்."
+  },
+  "actionTitle": {
+    "message": "Atempause: அமைப்புகள்"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "Vor YouTube, Netflix und ähnlichen Seiten kommt erst eine Atemübung. Danach entscheidest du, ob du die Seite wirklich öffnen willst."
+  },
+  "actionTitle": {
+    "message": "Atempause: Einstellungen"
+  }
+}

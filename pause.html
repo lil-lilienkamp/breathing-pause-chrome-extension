@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atempause</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="pause">
+<div class="backdrop" id="backdrop" aria-hidden="true"><i class="light" id="light"></i></div>
+<canvas class="scene" id="scene" aria-hidden="true"></canvas>
+
+<header class="top">
+  <span class="brand">Atempause</span>
+  <span class="site" id="site"></span>
+</header>
+
+<main class="stage">
+  <div class="breath" id="breath">
+    <p class="cue" id="cue" aria-live="polite" data-i18n="inhale">Breathe in</p>
+    <p class="rest" id="rest">&nbsp;</p>
+    <div class="ticks" id="ticks" aria-hidden="true"></div>
+    <div class="skip" id="skip" hidden>
+      <button class="quiet" id="searchonly" type="button" data-i18n="skip">Skip the wait, search only</button>
+      <p class="hint" data-i18n="skipHint">YouTube will then show only the search box, results and the video you pick.</p>
+    </div>
+  </div>
+
+  <div class="ask" id="ask" hidden>
+    <h1 id="question" data-i18n="questionPlain">Really open it?</h1>
+    <p class="stats" id="stats"></p>
+    <div class="choices">
+      <button class="primary" id="leave" type="button" data-i18n="leave">Not now</button>
+      <form class="search" id="searchform" role="search" hidden>
+        <input id="search" type="text" autocomplete="off" spellcheck="false" enterkeyhint="search"
+               aria-label="Search" data-i18n-placeholder="searchPlaceholder" placeholder="I am looking for something specific …">
+        <button class="go" type="submit" data-i18n="searchGo">Search</button>
+      </form>
+    </div>
+    <button class="quiet" id="open" type="button" data-i18n="openPlain">Open</button>
+    <p class="err" id="err" role="alert"></p>
+  </div>
+</main>
+
+<script src="i18n.js"></script>
+<script src="scene.js"></script>
+<script src="pause.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "Atempause"
+  },
+  "description": {
+    "message": "YouTube, Netflix ও এমন সাইট খোলার আগে একটি শ্বাসের অনুশীলন। তারপর তুমি ঠিক করো, পেজটি সত্যিই খুলবে কি না।"
+  },
+  "actionTitle": {
+    "message": "Atempause: সেটিংস"
+  }
+}
