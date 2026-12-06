@@ -107,6 +107,9 @@ uniform float uStars;                   // first stars (dark version only)
 
 const float Y0 = 0.045;                 // shoreline, slightly above the middle of the image
 const vec2 SUN = vec2(0.30, 0.060);     // light source behind the valley, right of centre
+const float FOREST_N = 44.0;            // trees per image height along the forest ridge
+const float FOREST_R = 0.0140;          // distance between two rows of trees
+const float FOREST_HT = 2.0;            // height of the tallest trees, in rows
 
 float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float hash2(vec2 p) {
@@ -179,6 +182,34 @@ vec2 wake(vec2 r, float px) {
   s += normalize(o + vec2(0.5 * ct, 1e-4)) * cos(ph + 0.7 * cos(ph)) * ring * 0.7;
   return s;
 }
+// Mixed forest. The trees stand in a lattice (u counts them, r is the row). Returns the outline of the
+// tree across its cell, 0..1, every tree of its own height; art: 1 = leaf tree (a round crown), 0 = fir.
+// By lot, 25 to 60 % leaf trees, wandering slowly along the shore, so both kinds stand side by side.
+float treeForm(float u, float r, out float art, out float id) {
+  id = floor(u) + r * 57.0;
+  art = step(hash1(id * 1.37 + 7.7), 0.25 + 0.35 * n1((floor(u) + 0.5) * 0.045 + 5.0));
+  float f = fract(u) - 0.5;
+  float form = mix(pow(tri(u), 1.25), 0.80 * sqrt(max(1.0 - 4.2 * f * f, 0.0)) * (0.93 + 0.14 * n1(u * 5.0)), art);
+  return form * (0.55 + 0.45 * hash1(id * 1.13 + 2.0));
+}
+// Its colour. fx: place across the tree (-0.5..0.5), dn: depth below its outline in tree heights,
+// lit: light of the moment 0..1, lx: side the light comes from (-1 left .. 1 right), pt: point for the
+// fine texture. Every tree has a lit and a shaded side; firs carry soft tiers of boughs, crowns are tufted.
+vec3 treeCol(float fx, float id, float art, float dn, float lit, float lx, vec2 pt) {
+  float side = clamp(fx * lx * 2.6, -1.0, 1.0), l;
+  vec3 c;
+  if (art < 0.5) {
+    float tier = sin(6.2832 * (dn * 2.6 + 1.5 * abs(fx)) + 4.0 + id);
+    l = 0.55 * side + 0.12 * tier - 0.30 * smoothstep(0.5, 1.3, dn);
+    c = mix(uC[12] * 0.82, uC[13], clamp(lit * (0.85 + 0.25 * l), 0.0, 1.0));
+  } else {
+    float tuft = n2(pt * vec2(150.0, 170.0) + id) - 0.5;
+    l = 0.45 * side + 0.22 * (1.0 - 1.4 * dn) + 0.55 * tuft - 0.25 * smoothstep(0.7, 1.3, dn);
+    float tone = hash1(id * 1.7 + 9.1);
+    c = mix(mix(uC[12], uC[14], 0.50 + 0.25 * tone), mix(uC[13], uC[15], 0.40 + 0.35 * tone), clamp(lit * (0.90 + 0.35 * l), 0.0, 1.0));
+  }
+  return c * (1.0 + 0.16 * clamp(l, -1.0, 1.0));
+}
 float fbm1(float x) {
   float a = 0.5, s = 0.0;
   for (int i = 0; i < 6; i++) { s += a * n1(x); x = x * 2.07 + 17.13; a *= 0.48; }
@@ -220,7 +251,7 @@ void main() {
     wvFar = smoothstep(0.028, 0.066, px);
     float r1 = (n2(vec2(W.x * 3.0 + W.y * 0.3, W.y * 9.0 + uT * 1.9)) - 0.5) * (1.0 - wvFar);
     float r2 = (n2(vec2(W.x * 9.0 - W.y * 0.8, W.y * 30.0 + uT * 3.5)) - 0.5) * (1.0 - smoothstep(0.008, 0.020, px));
-    float rough = 0.6 + 3.0 * wvGust;
+    float rough = 0.35 + 1.6 * wvGust;
     wvRip = r1 + 0.6 * r2;
     wvS = sa * 0.35 * (1.0 - smoothstep(0.20, 0.70, px)) + sb * (1.0 - smoothstep(0.06, 0.20, px));
     wvS.y += wvRip * rough;
@@ -236,7 +267,7 @@ void main() {
     wvS *= still;
     wvWake *= still;
     q.x = p.x + 0.012 * dy * s.x * still;
-    q.y = Y0 + max(dy + (0.006 * s.y + 0.012 * wvGust) * still, 0.0);
+    q.y = Y0 + max(dy + (0.006 * s.y + 0.007 * wvGust) * still, 0.0);
   }
   float y = q.y - Y0;                    // height above the shore
 
@@ -313,9 +344,9 @@ void main() {
     float h = amp * (0.22 + 1.25 * n) + 0.004;
     if (i == 4) h = 0.105 * smoothstep(0.34, 0.92, n) * mix(0.75, 1.0, valley);   // meadow, in places flat down to the water
     float ground = h;
-    if (i == 3) {                                           // forest ridge: dense conifers
-      float tx = q.x * 74.0;
-      h += 0.022 * pow(tri(tx), 1.45) * (0.30 + 0.70 * hash1(floor(tx)));
+    if (i == 3 && y < h + FOREST_R * FOREST_HT) {           // forest ridge: firs and leaf trees (worked out only below the tree tops)
+      float art, id;                                        // the outline: the row on the ridge, and the next one where that has a gap
+      h += FOREST_R * max(FOREST_HT * treeForm(q.x * FOREST_N, 0.0, art, id), FOREST_HT * treeForm(q.x * FOREST_N + 0.63, 1.0, art, id) - 1.0);
     }
     if (i == 4) {                                           // groups of firs on the shore meadow
       float tx = q.x * 47.0 + 0.6 * n1(q.x * 11.0);
@@ -336,15 +367,40 @@ void main() {
       rc = mix(uC[8], uC[9], pow(fi / 2.0, 0.8));
       rc = mix(rc, sunCol, glow * 0.55 * (1.0 - d));        // haze in the backlight
       rc *= 0.90 + 0.10 * smoothstep(0.0, h, y);
-      if (i < 2) {                                          // snow on the distant peaks
-        float sv = n1(q.x * 9.0 + fi * 7.0) - 0.5;           // the snow line wavers gently
-        float sn = smoothstep(0.10 - 0.03 * fi, 0.0, h - y) * smoothstep(0.110, 0.175, y + 0.03 * sv);
+      if (i < 2 && uK.z > 0.0 && m > 0.0) {                // snow on the distant peaks (only in moods that have it)
+        // Caps on the summits and patches on ledges below them. The snow line is sharp like the
+        // crests, so it reads as ground and not as cloud; it wavers broadly and is ragged in the small.
+        float sv = n1(q.x * 9.0 + fi * 7.0) - 0.5;
+        float gx = q.x * 29.0 + fi * 17.0;
+        float rag = 0.50 * n1(gx) + 0.28 * n1(gx * 2.31 + 5.1) + 0.15 * n1(gx * 5.13 + 2.7) + 0.07 * n1(gx * 11.7 + 9.3) - 0.5;
+        float line = 0.168 + 0.010 * fi - 0.028 * sv + 0.026 * rag, dep = h - y;
+        float ledge = smoothstep(0.58, 0.76, n2(vec2(q.x * 24.0, y * 60.0) + fi * 11.0)) * smoothstep(0.080, 0.030, dep);
+        float sn = max(smoothstep(0.0025, -0.0025, dep - (0.016 + 0.050 * (0.5 + rag) * (0.6 + 0.8 * (0.5 + sv))) * (1.0 - 0.3 * fi)), 0.50 * ledge) * smoothstep(line - 0.0018, line + 0.0018, y);
         rc = mix(rc, mix(vec3(0.78, 0.86, 0.96), vec3(1.0, 0.97, 0.92), clamp(glow + 0.3 * b, 0.0, 1.0)), sn * uK.z * (0.72 - 0.30 * fi) * (1.0 - 0.55 * uStars));
       }
     } else if (i == 3) {
+      if (m > 0.0) {
       float tex = n2(vec2(q.x * 170.0, y * 260.0));
-      float lit = clamp(glow * 1.5 + 0.22 * b + 0.25 * smoothstep(ground - 0.012, h, y), 0.0, 1.0) * (0.50 + 0.50 * tex);
-      rc = mix(mix(uC[12], uC[13], lit), uC[9], 0.22);      // some air between ridge and shore
+      float lit = clamp(0.10 + glow * 1.5 + 0.22 * b + 0.25 * smoothstep(ground - 0.012, h, y), 0.0, 1.0) * (0.70 + 0.30 * tex);
+      float lx = clamp((SUN.x - q.x) * 3.0, -1.0, 1.0);
+      // The forest is rows of trees behind one another, like scales. v: rows below the ridge line
+      // (negative in the crowns of the first row). The nearest row whose tree reaches up to here is
+      // in front (A), the one before it (B) shows at its edge.
+      float v = (ground - y) / FOREST_R, r0 = max(ceil(v), 0.0), e = aa / FOREST_R;
+      float jA = 0.0, mA = 0.0, tA = 1.0, jB = 0.0, mB = 0.0, tB = 1.0, artA = 0.0, artB = 0.0, idA = 0.0, idB = 0.0, hit = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float art, id, j = r0 + float(k), top = FOREST_HT * treeForm(q.x * FOREST_N + 0.63 * j, j, art, id), mg = v - j + top;
+        if (mg > 0.0 && mg < mix(top + 0.05, 1.35 * top, art)) { jB = jA; mB = mA; tB = tA; artB = artA; idB = idA; jA = j; mA = mg; tA = top; artA = art; idA = id; hit += 1.0; }
+      }
+      vec2 pt = vec2(q.x, y);
+      rc = mix(uC[12], uC[13], 0.30 * lit) * 0.92;          // the shaded floor between the trees
+      if (hit > 1.5) rc = treeCol(fract(q.x * FOREST_N + 0.63 * jB) - 0.5, idB, artB, mB / FOREST_HT, lit, lx, pt);
+      if (hit > 0.5) rc = mix(rc, treeCol(fract(q.x * FOREST_N + 0.63 * jA) - 0.5, idA, artA, mA / FOREST_HT, lit, lx, pt), smoothstep(0.0, 2.0 * e, mA));
+      // The rows at the back stand in more air.
+      float far = clamp(1.0 - jA / 2.5, 0.0, 1.0);
+      rc = mix(rc, mix(uC[12], uC[13], 0.45 * lit), 0.30 * far);   // and are calmer
+      rc = mix(rc, uC[9], 0.12 + 0.16 * far);
+      } else rc = vec3(0.0);
     } else {
       float tex = n2(vec2(q.x * 70.0, y * 420.0));
       float lit = clamp(0.30 + glow * 1.7 + 0.30 * b, 0.0, 1.0) * (0.72 + 0.28 * tex) * (0.68 + 0.32 * n1(q.x * 7.0 + 2.0));
@@ -365,11 +421,21 @@ void main() {
 
   // Water surface: darker, deeper toward the front, a fringe of mist at the shore.
   if (dy > 0.0) {
-    // Faces turned to the viewer show more of the depth, wind fields are a shade duller.
-    col = mix(col * uC[16] * 0.90, uC[17], clamp(0.16 + 0.60 * smoothstep(0.0, 0.50, dy) + 0.05 * wvS.y + 0.13 * wvGust, 0.0, 1.0));
+    // Rough water does not mirror one point but a spread of the sky above it: wind fields turn
+    // silvery over the dark mirror of forest and ranges.
+    col = mix(col, mix(uC[2], uC[3], 0.5), 0.22 * wvGust * (0.30 + 0.70 * smoothstep(0.03, 0.14, dy)) * (1.0 - 0.5 * smoothstep(0.10, 0.40, dy)));
+    // Looking flat across the water it mirrors, looking down into it the depth shows. A wave face
+    // turned to the viewer is seen more steeply, one turned away more flatly. Right at the shore the
+    // view is so flat that the mirror is almost whole: the bank and its mist go on into the water.
+    float fg = clamp(1.0 - 0.52 * dy - 0.085 * wvS.y, 0.0, 1.0);
+    fg *= fg;
+    float near = smoothstep(0.0, 0.016, dy);
+    col = mix(col * mix(vec3(1.0), uC[16] * 0.90, 0.35 + 0.65 * near), uC[17], clamp(0.16 + 0.86 * (1.0 - fg * fg) + 0.16 * wvGust * (1.0 - 0.6 * smoothstep(0.12, 0.40, dy)), 0.0, 0.94) * (0.30 + 0.70 * near));
     // The wake is lit from the side of the bright spot.
     float wk = wvWake.y + wvWake.x * clamp((SUN.x - p.x) * 3.0, -1.0, 1.0) * 0.6;
     col *= 1.0 - 0.03 * wvS.y - 0.55 * wk;
+    // Toward the far shore the surface lies under more air and takes on the pale haze.
+    if (dy < 0.26) col = mix(col, mistCol, (0.02 + 0.10 * uK.x) * (exp(-dy / 0.065) - 0.018) * (0.55 + 0.45 * smoothstep(0.0, 0.03, dy)));
     // Faces turned away catch the low light: a lane under the bright spot, unresolved and smooth
     // far out, breaking into glints on the ripples toward the viewer.
     float lane = exp(-pow((p.x - SUN.x) / (0.06 + 0.32 * dy), 2.0));

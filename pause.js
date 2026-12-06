@@ -27,8 +27,10 @@ const SEARCH = {
 const $ = id => document.getElementById(id);
 const cue = $('cue'), rest = $('rest'), ticks = $('ticks');
 
-const IN = 7000, HOLD = 3000, OUT = 10000;   // 7 s in, 3 s hold, 10 s out
-const CYCLE = IN + HOLD + OUT;
+// One breath: 6.5 s in, 2.5 s hold, 9 s out, 2 s hold before the next one. Together 20 s, and the
+// background script and the settings count on that (lengths are whole breaths of 20 s).
+const IN = 6500, HOLD = 2500, OUT = 9000, HOLD_OUT = 2000;
+const CYCLE = IN + HOLD + OUT + HOLD_OUT;
 const REST_B = 0.62;                         // breath state of the landscape when the question appears
 
 let total = 60000, elapsed = 0, last = null, done = false, cueNow = '';
@@ -104,13 +106,14 @@ function frame(now) {
   document.body.classList.toggle('away', !here);
 
   const t = elapsed % CYCLE;
-  let b, word;
+  let b, word, holding = false;
   if (t < IN) { b = ease(t / IN); word = tr('inhale'); }
-  else if (t < IN + HOLD) { b = 1; word = tr('hold'); }
-  else { b = 1 - ease((t - IN - HOLD) / OUT); word = tr('exhale'); }
+  else if (t < IN + HOLD) { b = 1; word = tr('hold'); holding = true; }
+  else if (t < IN + HOLD + OUT) { b = 1 - ease((t - IN - HOLD) / OUT); word = tr('exhale'); }
+  else { b = 0; word = tr('hold'); holding = true; }
 
   // Mist and waves only drift while someone is looking. While holding, everything gets calmer.
-  if (here && !calm.matches) flow += dt / 1000 * (word === tr('hold') ? 0.45 : 1);
+  if (here && !calm.matches) flow += dt / 1000 * (holding ? 0.45 : 1);
   const dimTo = here ? 0 : 1;
   const settled = Math.abs(dim - dimTo) < 0.002;
   dim = settled ? dimTo : dim + (dimTo - dim) * Math.min(1, dt / 260);
@@ -214,7 +217,7 @@ setLang('auto');
 (async () => {
   const info = await send({ type: 'begin', url: target, next });
   if (info && info.ok) {
-    total = Math.ceil(info.seconds * 1000 / (IN + HOLD + OUT)) * (IN + HOLD + OUT);   // always whole breaths
+    total = Math.ceil(info.seconds * 1000 / CYCLE) * CYCLE;   // always whole breaths
     setLang(info.lang || 'auto');
     if (NO_TRACKING.includes(LANG)) cue.style.letterSpacing = '0';
     if (THEMES[info.theme]) theme = info.theme;
