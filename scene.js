@@ -189,7 +189,8 @@ float treeForm(float u, float r, out float art, out float id) {
   id = floor(u) + r * 57.0;
   art = step(hash1(id * 1.37 + 7.7), 0.25 + 0.35 * n1((floor(u) + 0.5) * 0.045 + 5.0));
   float f = fract(u) - 0.5;
-  float form = mix(pow(tri(u), 1.25), 0.80 * sqrt(max(1.0 - 4.2 * f * f, 0.0)) * (0.93 + 0.14 * n1(u * 5.0)), art);
+  float dome = max(1.0 - 4.2 * f * f, 0.0);                 // a round crown whose sides run out softly, so its edge can be smoothed
+  float form = mix(pow(tri(u), 1.25), 0.80 * sqrt(dome) * smoothstep(0.0, 0.30, dome) * (0.93 + 0.14 * n1(u * 5.0)), art);
   return form * (0.55 + 0.45 * hash1(id * 1.13 + 2.0));
 }
 // Its colour. fx: place across the tree (-0.5..0.5), dn: depth below its outline in tree heights,
@@ -346,7 +347,8 @@ void main() {
     float ground = h;
     if (i == 3 && y < h + FOREST_R * FOREST_HT) {           // forest ridge: firs and leaf trees (worked out only below the tree tops)
       float art, id;                                        // the outline: the row on the ridge, and the next one where that has a gap
-      h += FOREST_R * max(FOREST_HT * treeForm(q.x * FOREST_N, 0.0, art, id), FOREST_HT * treeForm(q.x * FOREST_N + 0.63, 1.0, art, id) - 1.0);
+      float t0 = treeForm(q.x * FOREST_N, 0.0, art, id), t1 = treeForm(q.x * FOREST_N + 0.63, 1.0, art, id);
+      h += FOREST_R * max(FOREST_HT * t0, FOREST_HT * t1 - 1.0);
     }
     if (i == 4) {                                           // groups of firs on the shore meadow
       float tx = q.x * 47.0 + 0.6 * n1(q.x * 11.0);
@@ -386,20 +388,35 @@ void main() {
       // The forest is rows of trees behind one another, like scales. v: rows below the ridge line
       // (negative in the crowns of the first row). The nearest row whose tree reaches up to here is
       // in front (A), the one before it (B) shows at its edge.
-      float v = (ground - y) / FOREST_R, r0 = max(ceil(v), 0.0), e = aa / FOREST_R;
-      float jA = 0.0, mA = 0.0, tA = 1.0, jB = 0.0, mB = 0.0, tB = 1.0, artA = 0.0, artB = 0.0, idA = 0.0, idB = 0.0, hit = 0.0;
+      // A crown hangs a little below its row's line, so the search starts that much higher.
+      float v = (ground - y) / FOREST_R, r0 = max(ceil(v - 0.7), 0.0), e = aa / FOREST_R;
+      float jA = 0.0, mA = 0.0, lA = 1.0, jB = 0.0, mB = 0.0, artA = 0.0, artB = 0.0, idA = 0.0, idB = 0.0, hit = 0.0;
       for (int k = 0; k < 3; k++) {
         float art, id, j = r0 + float(k), top = FOREST_HT * treeForm(q.x * FOREST_N + 0.63 * j, j, art, id), mg = v - j + top;
-        if (mg > 0.0 && mg < mix(top + 0.05, 1.35 * top, art)) { jB = jA; mB = mA; tB = tA; artB = artA; idB = idA; jA = j; mA = mg; tA = top; artA = art; idA = id; hit += 1.0; }
+        float low = mix(top + 0.05, 1.35 * top, art);        // a fir stands on its foot, a crown is rounded below as well
+        if (mg > 0.0 && mg < low) { jB = jA; mB = mA; artB = artA; idB = idA; jA = j; mA = mg; lA = low; artA = art; idA = id; hit += 1.0; }
       }
       vec2 pt = vec2(q.x, y);
       rc = mix(uC[12], uC[13], 0.30 * lit) * 0.92;          // the shaded floor between the trees
       if (hit > 1.5) rc = treeCol(fract(q.x * FOREST_N + 0.63 * jB) - 0.5, idB, artB, mB / FOREST_HT, lit, lx, pt);
-      if (hit > 0.5) rc = mix(rc, treeCol(fract(q.x * FOREST_N + 0.63 * jA) - 0.5, idA, artA, mA / FOREST_HT, lit, lx, pt), smoothstep(0.0, 2.0 * e, mA));
+      if (hit > 0.5) {
+        // Every edge of the tree in front is smoothed over about a pixel: above, below, and the steep sides of a crown.
+        float fxA = fract(q.x * FOREST_N + 0.63 * jA) - 0.5;
+        // Above the ridge line with no tree behind it, the sky is behind: that edge is the outline, smoothed below (m).
+        float open = step(v, 0.0) * step(hit, 1.5);
+        float wA = mix(smoothstep(0.0, 2.0 * e, mA), 1.0, open) * smoothstep(0.0, 2.0 * e, lA - mA);
+        wA *= mix(1.0, mix(smoothstep(0.0, 2.5 * aa * FOREST_N, 0.488 - abs(fxA)), 1.0, open), artA);
+        rc = mix(rc, treeCol(fxA, idA, artA, mA / FOREST_HT, lit, lx, pt), wA);
+      } else if (v < 0.0) {
+        // The soft rim of the outline just outside a tree: its own colour, not the dark floor.
+        float a0, i0, a1, i1;
+        float t0 = FOREST_HT * treeForm(q.x * FOREST_N, 0.0, a0, i0), t1 = FOREST_HT * treeForm(q.x * FOREST_N + 0.63, 1.0, a1, i1) - 1.0;
+        rc = t0 >= t1 ? treeCol(fract(q.x * FOREST_N) - 0.5, i0, a0, 0.0, lit, lx, pt) : treeCol(fract(q.x * FOREST_N + 0.63) - 0.5, i1, a1, 0.0, lit, lx, pt);
+      }
       // The rows at the back stand in more air.
-      float far = clamp(1.0 - jA / 2.5, 0.0, 1.0);
-      rc = mix(rc, mix(uC[12], uC[13], 0.45 * lit), 0.30 * far);   // and are calmer
-      rc = mix(rc, uC[9], 0.12 + 0.16 * far);
+      float back = clamp(1.0 - jA / 2.5, 0.0, 1.0);
+      rc = mix(rc, mix(uC[12], uC[13], 0.45 * lit), 0.30 * back);   // and are calmer
+      rc = mix(rc, uC[9], 0.12 + 0.16 * back);
       } else rc = vec3(0.0);
     } else {
       float tex = n2(vec2(q.x * 70.0, y * 420.0));
@@ -429,8 +446,8 @@ void main() {
     // view is so flat that the mirror is almost whole: the bank and its mist go on into the water.
     float fg = clamp(1.0 - 0.52 * dy - 0.085 * wvS.y, 0.0, 1.0);
     fg *= fg;
-    float near = smoothstep(0.0, 0.016, dy);
-    col = mix(col * mix(vec3(1.0), uC[16] * 0.90, 0.35 + 0.65 * near), uC[17], clamp(0.16 + 0.86 * (1.0 - fg * fg) + 0.16 * wvGust * (1.0 - 0.6 * smoothstep(0.12, 0.40, dy)), 0.0, 0.94) * (0.30 + 0.70 * near));
+    float shore = smoothstep(0.0, 0.016, dy);
+    col = mix(col * mix(vec3(1.0), uC[16] * 0.90, 0.35 + 0.65 * shore), uC[17], clamp(0.16 + 0.86 * (1.0 - fg * fg) + 0.16 * wvGust * (1.0 - 0.6 * smoothstep(0.12, 0.40, dy)), 0.0, 0.94) * (0.30 + 0.70 * shore));
     // The wake is lit from the side of the bright spot.
     float wk = wvWake.y + wvWake.x * clamp((SUN.x - p.x) * 3.0, -1.0, 1.0) * 0.6;
     col *= 1.0 - 0.03 * wvS.y - 0.55 * wk;
